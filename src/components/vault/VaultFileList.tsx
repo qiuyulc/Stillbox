@@ -1,0 +1,58 @@
+import { ChevronRight, Eye, Folder, FolderOpen, Lock, LockKeyhole, SearchX } from 'lucide-react'
+import { formatFileSize } from '../../lib/format-file-size'
+import type { Entry, FolderId } from '../../lib/vault-api'
+import type { FileMenu } from '../../hooks/useVaultWorkspace'
+import { Breadcrumb } from '../ui/breadcrumb'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+
+export function VaultFileList({ entries, selected, breadcrumbs, search, setSearch, select, navigate, openPreview, openMenu, newFolder, move, importFiles, busy }: {
+  entries: Entry[]
+  selected: string | null
+  breadcrumbs: { id: FolderId; label: string }[]
+  search: string
+  setSearch: (search: string) => void
+  select: (entry: Entry) => void
+  navigate: (id: FolderId) => void
+  openPreview: (entry: Entry) => void
+  openMenu: (menu: FileMenu) => void
+  newFolder: () => void
+  move?: () => void
+  importFiles: () => void
+  busy: boolean
+}) {
+  return <section className="card files vault-work-pane">
+    <div className="bar">
+      <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索当前目录" aria-label="搜索当前目录" />
+      <Button variant="vault" onClick={newFolder}>新建文件夹</Button>
+      {move && <Button variant="vault" onClick={move}>移动到…</Button>}
+    </div>
+    <Breadcrumb items={breadcrumbs} onNavigate={navigate} />
+    <div className="hintbox"><b className="icon-label"><Lock size={13} aria-hidden="true" />锁入说明</b> 锁入会创建加密副本。你可以保留原件，或在锁入成功后移到废纸篓。</div>
+    <div className="list">
+      {entries.length ? entries.map(entry => (
+        <div className={'row ' + (selected === entry.id ? 'sel' : '')} key={entry.id}
+          onClick={() => select(entry)} onDoubleClick={() => { if (entry.is_dir) navigate(entry.id) }}
+          onContextMenu={event => {
+            event.preventDefault()
+            event.stopPropagation()
+            select(entry)
+            openMenu({ entry, x: event.clientX, y: event.clientY })
+          }}>
+          <span className="icon">{entry.is_dir ? <Folder size={16} /> : <LockKeyhole size={15} />}</span>
+          <div><b>{entry.name}</b><small>{entry.is_dir ? '文件夹' : formatFileSize(entry.size)}</small></div>
+          <Button variant="vault" className="row-action" aria-label={(entry.is_dir ? '打开 ' : '预览 ') + entry.name}
+            onClick={event => { event.stopPropagation(); if (entry.is_dir) navigate(entry.id); else openPreview(entry) }}
+            onDoubleClick={event => event.stopPropagation()}>
+            {entry.is_dir ? <ChevronRight size={14} /> : <Eye size={14} />} {entry.is_dir ? '打开' : '预览'}
+          </Button>
+        </div>
+      )) : <div className="files-empty">
+        <div className="files-empty-icon">{search ? <SearchX size={25} aria-hidden="true" /> : <FolderOpen size={27} aria-hidden="true" />}</div>
+        <div className="files-empty-title">{search ? '没有匹配的文件' : '这里还没有文件'}</div>
+        <Button variant="vault" className="files-empty-action" disabled={busy}
+          onClick={() => search ? setSearch('') : importFiles()}>{search ? '清除搜索' : '锁入文件'}</Button>
+      </div>}
+    </div>
+  </section>
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "secretvault-next",
+  "productName": "Stillbox",
   "version": "0.1.0",
   "identifier": "com.lsz.secretvault-next",
   "build": {
@@ -12,7 +12,9 @@
   "app": {
     "windows": [
       {
-        "title": "secretvault-next",
+        "title": "Stillbox",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
         "width": 1100,
         "height": 600,
         "minWidth": 1100,

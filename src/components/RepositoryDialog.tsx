@@ -1,0 +1,106 @@
+import { Clock3, FolderOpen, HardDrive, Search, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Button } from './ui/button'
+import type { RepositoryScan } from '../lib/vault-api'
+type Task = 'scan' | 'choose' | 'open'
+
+export function RepositoryDialog({ current, onClose, listRecent, scan, choose, open }: {
+  current: string
+  onClose: () => void
+  listRecent: () => Promise<string[]>
+  scan: () => Promise<RepositoryScan | null>
+  choose: () => Promise<boolean>
+  open: (path: string) => Promise<boolean>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+  const task = useRef<Task | null>(null)
+  const [busy, setBusy] = useState<Task | null>(null)
+  const [recent, setRecent] = useState<string[] | null>(null)
+  const [result, setResult] = useState<RepositoryScan | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    listRecent().then(paths => { if (active) setRecent(paths) }).catch(() => {
+      if (active) { setRecent([]); setError('无法读取最近使用记录，仍可手动选择仓库。') }
+    })
+    return () => { active = false }
+  }, [listRecent])
+
+  async function perform(kind: Task, path?: string) {
+    if (task.current) return
+    task.current = kind
+    setBusy(kind)
+    setError('')
+    try {
+      if (kind === 'scan') {
+        const found = await scan()
+        if (found) setResult(found)
+      } else if (kind === 'choose' ? await choose() : await open(path!)) onClose()
+    } catch (err) {
+      setError(typeof err === 'string' ? err : '未能完成操作，请检查仓库是否可访问。')
+    } finally {
+      task.current = null
+      setBusy(null)
+    }
+  }
+
+  function row(path: string) {
+    const parts = path.split(/[\\/]/).filter(Boolean)
+    const label = parts[parts.length - 1] ?? path
+    const active = path === current
+    return <li key={path}>
+      <Button variant="vault" className="repository-choice" disabled={busy !== null} title={path}
+        onClick={() => { if (active) onClose(); else void perform('open', path) }}>
+        <HardDrive size={16} aria-hidden="true" />
+        <span className="repository-location"><strong>{label}</strong><small>{path}</small></span>
+        {active && <span className="repository-current">当前仓库</span>}
+      </Button>
+    </li>
+  }
+
+  return <dialog ref={dialog} className="repository-dialog" aria-labelledby={title}
+    onCancel={event => { event.preventDefault(); if (!task.current) onClose() }}>
+    <header className="repository-dialog-header">
+      <div><h2 id={title}>切换仓库</h2><p>选择仓库后，需要用它自己的密码解锁。</p></div>
+      <Button variant="vault" className="repository-close" aria-label="关闭" disabled={busy !== null} onClick={onClose}><X size={18} /></Button>
+    </header>
+    <div className="repository-dialog-body">
+      <div className="repository-tools">
+        <Button variant="vault" onClick={() => perform('choose')} disabled={busy !== null}>
+          <FolderOpen size={16} aria-hidden="true" /> 选择目录
+        </Button>
+        <Button variant="vault" className="repository-find" onClick={() => perform('scan')} disabled={busy !== null}>
+          <Search size={16} aria-hidden="true" /> 查找已有仓库
+        </Button>
+      </div>
+      {busy && <p className="repository-status" role="status">
+        {busy === 'scan' ? '选择目录后，将只在该目录内查找…' : busy === 'open' ? '正在切换仓库…' : '请选择仓库所在目录…'}
+      </p>}
+      {error && <p className="repository-error" role="alert">{error}</p>}
+      {result && <section className="repository-section" aria-label="查找结果">
+        <h3><Search size={15} aria-hidden="true" /> 查找结果 <span>{result.repositories.length}</span></h3>
+        <p title={result.root} className="repository-root">{result.root}</p>
+        {result.repositories.length
+          ? <ul className="repository-list">{result.repositories.map(row)}</ul>
+          : <p className="repository-empty">本次没有找到完整的 Stillbox 仓库。</p>}
+        {(result.partial || result.inaccessible > 0) && <p className="repository-status">
+          {result.partial && '已达到查找范围上限，可以选更小的目录继续。'}
+          {result.inaccessible > 0 && '部分目录无法访问，已跳过。'}
+        </p>}
+      </section>}
+      <section className="repository-section" aria-label="最近使用">
+        <h3><Clock3 size={15} aria-hidden="true" /> 最近使用</h3>
+        {recent?.length ? <ul className="repository-list">{recent.map(row)}</ul>
+          : <p className="repository-empty">{recent ? '还没有最近使用的仓库。' : '正在读取…'}</p>}
+      </section>
+    </div>
+  </dialog>
+}

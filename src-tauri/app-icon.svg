@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.86" y2="1">
+    <stop stop-color="#1c293e"/><stop offset=".53" stop-color="#101929"/><stop offset="1" stop-color="#0a101b"/>
+  </linearGradient>
+    <radialGradient id="sheen" cx=".22" cy="0" r="1.02">
+    <stop stop-color="#7fb4ff" stop-opacity=".19"/><stop offset="1" stop-color="#478dff" stop-opacity="0"/>
+  </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2=".86" y2="1">
+    <stop stop-color="#80a5d9" stop-opacity=".64"/><stop offset=".52" stop-color="#3c5b88" stop-opacity=".55"/><stop offset="1" stop-color="#273955"/>
+  </linearGradient>
+    <linearGradient id="blue" x1=".17" y1="0" x2=".8" y2="1">
+    <stop stop-color="#c7e2ff"/><stop offset=".46" stop-color="#8cc2ff"/><stop offset="1" stop-color="#5896ef"/>
+  </linearGradient>
+  </defs>
+    <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#tile)"/>
+    <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#sheen)"/>
+    <rect x="6" y="6" width="116" height="116" rx="28" fill="none" stroke="url(#rim)" stroke-width="1.5"/>
+    <path d="M26 34 L44 20 H83 L102 34 V71 Q102 82 93 88 L68 106 Q64 109 60 106 L35 88 Q26 82 26 71 Z" transform="translate(4.5 4) scale(.93)" fill="#649ae4" fill-opacity=".06" stroke="url(#blue)" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M64 43 A11 11 0 0 1 69 63.8 L73.7 79 Q74.1 81 72 81 H56 Q53.9 81 54.3 79 L59 63.8 A11 11 0 0 1 64 43 Z" transform="translate(4.5 4) scale(.93)" fill="url(#blue)"/>
+  
+</svg>
