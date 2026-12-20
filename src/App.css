@@ -238,7 +238,6 @@ body{overflow:hidden;}
 
 .delete-dialog .recovery-key-header{color:var(--danger-ink)}
 .delete-entry-name{margin:0 0 6px;color:var(--ink);font-size:14px;font-weight:var(--weight-emphasis);overflow-wrap:anywhere}
-.delete-dialog .delete-confirm:not(:disabled):hover{background:var(--danger-hover);color:var(--danger-ink);border-color:var(--danger-border)}
 
 .settings-list{display:grid;gap:15px}
 .settings-list section{display:grid;gap:6px}
