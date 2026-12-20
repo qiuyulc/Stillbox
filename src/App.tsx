@@ -151,6 +151,14 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
       scan={vaultApi.findRepositories} choose={path => changeRepository(() => vaultApi.chooseRepository(path))}
       forget={vaultApi.forgetRecentRepository}
       open={path => changeRepository(() => vaultApi.openRepository(path))}
+      trash={async path => {
+        const result = await vaultApi.trashRepository(path, state.repository)
+        if (result.state) {
+          const next = result.state
+          await changeRepository(async () => next)
+        }
+        return result
+      }}
       restore={async (source, parent, progress) => {
         const before = revision.current
         const path = await vaultApi.restoreVaultBackup(source, parent, progress)

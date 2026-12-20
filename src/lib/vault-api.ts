@@ -57,6 +57,8 @@ export const vaultApi = {
   openRepository: (path: string) => invoke<VaultState>('open_existing_repository', { path }),
   listRecentRepositories: () => invoke<RecentRepository[]>('list_recent_repositories'),
   forgetRecentRepository: (path: string) => invoke<RecentRepository[]>('forget_recent_repository', { path }),
+  trashRepository: (path: string, expectedRepository: string) =>
+    invoke<{ state: VaultState | null; moved: boolean; warning: string | null }>('trash_repository', { path, expectedRepository }),
   findRepositories: () => invoke<RepositoryScan | null>('find_repositories', { locale: fileDialogLocale }),
   pickFiles: () => invoke<string[]>('pick_files', { locale: fileDialogLocale }),
   pickFolder: () => invoke<string | null>('pick_folder', { locale: fileDialogLocale }),

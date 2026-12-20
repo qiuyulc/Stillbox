@@ -38,6 +38,7 @@ fn main() {
             repositories::open_existing_repository,
             repositories::list_recent_repositories,
             repositories::forget_recent_repository,
+            repositories::trash_repository,
             repositories::find_repositories,
             vault_auth::initialize_vault,
             vault_auth::finish_setup,

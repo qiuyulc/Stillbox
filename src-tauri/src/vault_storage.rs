@@ -23,7 +23,13 @@ pub(crate) fn fill_random(buffer: &mut [u8]) {
 
 pub(crate) fn lock_metadata(repo: &Path) -> Result<File, String> {
     // Lock a stable sidecar, not the file inode which gets replaced on commit.
-    let guard = OpenOptions::new()
+    let mut options = OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+    }
+    let guard = options
         .create(true)
         .read(true)
         .write(true)

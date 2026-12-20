@@ -1,13 +1,14 @@
 use crate::{
     dialogs::file_dialog_title,
-    focus_lock, vault_backup,
+    file_operations::move_to_system_trash, focus_lock, vault_backup,
     vault_state::{Backend, UiState},
-    vault_storage::{atomic_write, read_meta},
+    vault_storage::{atomic_write, lock_metadata, read_meta, INDEX_MAGIC},
 };
 use rfd::AsyncFileDialog;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -105,6 +106,7 @@ fn switch_repository(
     existing_only: bool,
     relocate_from: Option<&Path>,
 ) -> Result<UiState, String> {
+    let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
     let path =
         fs::canonicalize(path).map_err(|_| "仓库目录不可用，请确认磁盘已连接".to_string())?;
     if !path.is_dir() {
@@ -132,7 +134,6 @@ fn switch_repository(
     } else {
         None
     };
-    let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
     let same =
         app.repository == path || fs::canonicalize(&app.repository).ok().as_ref() == Some(&path);
     if let Some(previous) = relocate_from {
@@ -193,6 +194,132 @@ pub(crate) async fn forget_recent_repository(
     })
     .await
     .map_err(|_| "无法移除最近使用记录".to_string())?
+}
+
+#[derive(Serialize)]
+pub(crate) struct TrashRepositoryResult {
+    state: Option<UiState>,
+    moved: bool,
+    warning: Option<String>,
+}
+
+#[tauri::command]
+pub(crate) async fn trash_repository(
+    path: PathBuf,
+    expected_repository: PathBuf,
+    state: State<'_, Arc<Mutex<Backend>>>,
+) -> Result<TrashRepositoryResult, String> {
+    if !cfg!(target_os = "macos") {
+        return Err("此平台尚不支持在 Stillbox 内移走整个仓库。".into());
+    }
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut app = shared.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        trash_selected_repository(
+            &mut app, &path, &expected_repository, &config_path(),
+            &default_repository(), move_to_system_trash,
+        )
+    })
+    .await
+    .map_err(|_| "无法确认仓库是否已移到废纸篓，请先检查原位置。".to_string())?
+}
+
+fn validate_trashable_repository(path: &Path) -> Result<(), String> {
+    let invalid = || "只能移走独立的 Stillbox 仓库文件夹；不会移动备份或包含其他文件的目录。".to_string();
+    let metadata = fs::symlink_metadata(path).map_err(|_| invalid())?;
+    if !metadata.is_dir() || is_alias(&metadata)
+        || path.parent().is_none_or(|parent| {
+            fs::metadata(parent).map_or(true, |p| !same_volume(&p, &metadata))
+        })
+        || path.canonicalize().as_deref().ok() != Some(path)
+        || vault_backup::is_archive(path)
+        || !has_repository_markers(path)
+    {
+        return Err(invalid());
+    }
+    read_meta(path).map_err(|_| invalid())?;
+    let mut magic = [0; INDEX_MAGIC.len()];
+    fs::File::open(path.join("index.dat")).and_then(|mut f| f.read_exact(&mut magic)).map_err(|_| invalid())?;
+    if &magic != INDEX_MAGIC { return Err(invalid()); }
+    for child in fs::read_dir(path).map_err(|_| invalid())? {
+        let child = child.map_err(|_| invalid())?;
+        let info = fs::symlink_metadata(child.path()).map_err(|_| invalid())?;
+        let name = child.file_name();
+        if !same_volume(&metadata, &info) || is_alias(&info) { return Err(invalid()); }
+        match name.to_str() {
+            Some("data") if info.is_dir() => {}
+            Some("vault.meta" | "index.dat" | ".vault-meta.lock" | ".DS_Store") if info.is_file() => {}
+            _ => return Err(invalid()),
+        }
+    }
+    let data = path.join("data");
+    let data_info = fs::symlink_metadata(&data).map_err(|_| invalid())?;
+    if !data_info.is_dir() || is_alias(&data_info) || !same_volume(&metadata, &data_info) { return Err(invalid()); }
+    for child in fs::read_dir(data).map_err(|_| invalid())? {
+        let child = child.map_err(|_| invalid())?;
+        let info = fs::symlink_metadata(child.path()).map_err(|_| invalid())?;
+        let name = child.file_name();
+        if !info.is_file() || is_alias(&info) || !same_volume(&data_info, &info)
+            || !name.to_str().is_some_and(|name| {
+                name == ".DS_Store" || uuid::Uuid::parse_str(name).is_ok_and(|id| id.to_string() == name)
+            })
+        {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
+fn trash_selected_repository(
+    app: &mut Backend,
+    path: &Path,
+    expected_repository: &Path,
+    config: &Path,
+    default: &Path,
+    move_to_trash: impl FnOnce(&Path) -> Result<(), ()>,
+) -> Result<TrashRepositoryResult, String> {
+    if app.repository != expected_repository {
+        return Err("当前仓库已切换，请重新确认要移走的仓库。".into());
+    }
+    let current = app.repository.canonicalize().as_deref().ok() == Some(path);
+    if !current && !load_config_at(config).is_some_and(|c| c.recent_paths().iter().any(|p| p == path)) {
+        return Err("只能移走当前仓库或最近使用的仓库。".into());
+    }
+    validate_trashable_repository(path)?;
+    // Serialize against another instance's metadata writes; do not follow an unvalidated lock link.
+    let _guard = lock_metadata(path)?;
+    validate_trashable_repository(path)?;
+    let next_setup = if current {
+        if default == path || matches!(fs::symlink_metadata(default), Err(e) if e.kind() == io::ErrorKind::NotFound) {
+            default.to_owned()
+        } else {
+            default.with_file_name(format!("Stillbox-{}", uuid::Uuid::new_v4()))
+        }
+    } else {
+        app.repository.clone()
+    };
+    if current {
+        app.locked();
+        app.clear_messages();
+    }
+    if move_to_trash(path).is_err() {
+        return Ok(TrashRepositoryResult {
+            state: current.then(|| app.snapshot()),
+            moved: false,
+            warning: Some("无法将仓库移到废纸篓。请检查磁盘权限和废纸篓是否可用。".into()),
+        });
+    }
+    if current {
+        app.repository = next_setup;
+        app.meta = None;
+    }
+    let warning = update_repository_config(config, &app.repository, false, Some(path)).err()
+        .map(|_| "仓库已移到废纸篓，但无法更新最近使用记录。".into());
+    Ok(TrashRepositoryResult {
+        state: current.then(|| app.snapshot()),
+        moved: true,
+        warning,
+    })
 }
 
 #[tauri::command]

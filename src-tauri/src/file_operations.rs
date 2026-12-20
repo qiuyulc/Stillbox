@@ -50,7 +50,7 @@ pub(super) fn import_copies(
     // Moving originals is strictly post-commit. Errors here leave the committed copy usable.
     let (moved, skipped) = if move_originals {
         progress.stage("trashingOriginals", None, None);
-        move_verified_originals(repository, &index, &originals, key, trash_original)
+        move_verified_originals(repository, &index, &originals, key, move_to_system_trash)
     } else {
         (0, Vec::new())
     };
@@ -168,7 +168,7 @@ fn import_transaction_reporting(
     Ok((index, originals))
 }
 
-fn trash_original(path: &Path) -> Result<(), ()> {
+pub(crate) fn move_to_system_trash(path: &Path) -> Result<(), ()> {
     #[cfg(target_os = "macos")]
     {
         use trash::macos::{DeleteMethod, TrashContextExtMacos};

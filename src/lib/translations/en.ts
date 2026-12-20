@@ -1,5 +1,19 @@
 // The Chinese source text is the fallback. Runtime fields use numbered placeholders.
 const entries = `
+管理仓库：{0}|Manage vault: {0}
+将仓库移到废纸篓|Move Vault to Trash
+整个仓库及其中的加密文件都会移到废纸篓。备份不会动。|The entire vault and its encrypted files will go to the Trash. Backups are not affected.
+这是当前仓库。继续会先关闭它，再返回仓库设置页面。|This is the current vault. Continuing closes it and returns you to vault setup.
+移到废纸篓|Move to Trash
+正在移到废纸篓…|Moving to Trash…
+无法确认仓库是否已移到废纸篓，请先检查原位置。|Could not verify that the vault was moved to the Trash. Check its original location first.
+只能移走独立的 Stillbox 仓库文件夹；不会移动备份或包含其他文件的目录。|Only standalone Stillbox vault folders can be moved. Backups and folders with other files are not moved.
+当前仓库已切换，请重新确认要移走的仓库。|The current vault changed. Select the vault again to confirm.
+只能移走当前仓库或最近使用的仓库。|Only the current vault or a recently used vault can be moved to the Trash.
+无法将仓库移到废纸篓。请检查磁盘权限和废纸篓是否可用。|Could not move the vault to the Trash. Check folder permissions and Trash availability.
+仓库已移到废纸篓，但无法更新最近使用记录。|The vault was moved to the Trash, but the recent vaults list could not be updated.
+此平台尚不支持在 Stillbox 内移走整个仓库。|Moving a whole vault from Stillbox is not yet supported on this platform.
+
 本地加密文件保险箱|Local encrypted file vault
 无法确认操作结果，请检查原件和仓库后再重试。|Could not verify the result. Check the original files and the vault before retrying.
 锁入 {0} 项|Import items ({0})

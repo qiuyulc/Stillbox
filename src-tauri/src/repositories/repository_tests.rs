@@ -160,3 +160,109 @@ fn reads_legacy_config_and_keeps_recent_paths_unique_and_bounded() {
         1
     );
 }
+
+fn standalone_vault(path: &Path) -> crate::vault_state::VaultMeta {
+    let meta = crate::vault_state::VaultMeta {
+        version: 1,
+        password_salt: vec![],
+        recovery_salt: vec![],
+        password_nonce: vec![],
+        recovery_nonce: vec![],
+        wrapped_dek_password: vec![],
+        wrapped_dek_recovery: vec![],
+        created_at: String::new(),
+    };
+    fs::create_dir_all(path.join("data")).unwrap();
+    crate::vault_storage::write_meta(path, &meta).unwrap();
+    fs::write(path.join("index.dat"), INDEX_MAGIC).unwrap();
+    meta
+}
+
+fn active_fixture(path: &Path) -> Backend {
+    Backend {
+        repository: path.to_owned(),
+        meta: Some(standalone_vault(path)),
+        key: Some(zeroize::Zeroizing::new([0; 32])),
+        index: Some(Default::default()),
+        private_view: false,
+        status: String::new(),
+        error: String::new(),
+        recovery_code: None,
+        video_chunks: Default::default(),
+        http_tokens: Default::default(),
+    }
+}
+
+#[test]
+fn trashing_the_only_current_vault_locks_and_returns_to_setup() {
+    let tree = TempTree::new();
+    let root = tree.0.canonicalize().unwrap();
+    let vault = root.join("only");
+    let trash = root.join("simulated-trash");
+    let config = root.join("config.json");
+    let mut app = active_fixture(&vault);
+    app.http_tokens.insert("fixture".into(), "fixture-id".into());
+    update_repository_config(&config, &vault, true, None).unwrap();
+    let result = trash_selected_repository(&mut app, &vault, &vault, &config, &vault, |path| {
+        fs::rename(path, &trash).map_err(|_| ())
+    }).unwrap();
+    assert!(result.moved && result.warning.is_none());
+    assert_eq!(result.state.unwrap().screen, "setup");
+    assert!(app.key.is_none() && app.index.is_none() && app.http_tokens.is_empty());
+    assert!(!vault.exists() && trash.join("vault.meta").exists());
+    assert!(read_recent_repositories(&config).is_empty());
+}
+
+#[test]
+fn failed_trash_keeps_vault_and_recent_record_but_locks_current_session() {
+    let tree = TempTree::new();
+    let root = tree.0.canonicalize().unwrap();
+    let vault = root.join("only");
+    let config = root.join("config.json");
+    let mut app = active_fixture(&vault);
+    update_repository_config(&config, &vault, true, None).unwrap();
+    let result = trash_selected_repository(&mut app, &vault, &vault, &config, &vault, |_| Err(())).unwrap();
+    assert!(!result.moved && result.warning.is_some());
+    assert_eq!(result.state.unwrap().screen, "login");
+    assert!(app.key.is_none() && vault.join("index.dat").exists());
+    assert!(read_recent_repositories(&config)[0].available);
+}
+
+#[test]
+fn refuses_backups_unrelated_files_and_stale_confirmation() {
+    let tree = TempTree::new();
+    let root = tree.0.canonicalize().unwrap();
+    let vault = root.join("active");
+    let backup = root.join("backup");
+    let mixed = root.join("mixed");
+    let config = root.join("config.json");
+    let mut app = active_fixture(&vault);
+    standalone_vault(&backup);
+    fs::write(backup.join(".stillbox-backup.json"), b"archive").unwrap();
+    standalone_vault(&mixed);
+    fs::write(mixed.join("unrelated.txt"), b"keep").unwrap();
+    for path in [&vault, &backup, &mixed] { update_repository_config(&config, path, true, None).unwrap(); }
+    for (path, expected) in [(&backup, &vault), (&mixed, &vault), (&vault, &mixed)] {
+        assert!(trash_selected_repository(&mut app, path, expected, &config, &vault, |_| panic!("must never move"))
+            .is_err());
+    }
+    assert!(backup.exists() && mixed.join("unrelated.txt").exists() && app.key.is_some());
+}
+
+#[test]
+fn trashing_an_inactive_recent_vault_keeps_current_session() {
+    let tree = TempTree::new();
+    let root = tree.0.canonicalize().unwrap();
+    let vault = root.join("active");
+    let other = root.join("other");
+    let config = root.join("config.json");
+    let mut app = active_fixture(&vault);
+    standalone_vault(&other);
+    update_repository_config(&config, &vault, true, None).unwrap();
+    update_repository_config(&config, &other, true, None).unwrap();
+    assert!(trash_selected_repository(&mut app, &other, &vault, &config, &vault, |path| {
+        fs::rename(path, root.join("simulated-trash")).map_err(|_| ())
+    }).unwrap().state.is_none());
+    assert!(app.key.is_some() && vault.exists() && !other.exists());
+    assert_eq!(read_recent_repositories(&config).len(), 1);
+}

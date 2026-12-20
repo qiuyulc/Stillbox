@@ -1,4 +1,6 @@
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useI18n } from '../lib/i18n'
+import { isMac } from '../lib/vault-shortcuts'
 import { Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, SyntheticEvent } from 'react'
@@ -32,6 +34,28 @@ export function VideoControls({ src }: { src: string }) {
   const [media, setMedia] = useState(initialMedia)
   const [fullscreen, setFullscreen] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [fillsScreen, setFillsScreen] = useState(false)
+  const macFullscreen = useRef<Promise<boolean> | null>(null)
+  const restoreMacWindow = useRef(Promise.resolve())
+
+  const releaseMacFullscreen = useCallback(() => {
+    const pending = macFullscreen.current
+    macFullscreen.current = null
+    if (pending) {
+      restoreMacWindow.current = pending.then(owned => {
+        if (owned) return getCurrentWindow().setSimpleFullscreen(false)
+      }).catch(() => {})
+    }
+  }, [])
+
+  const collapse = useCallback(() => {
+    setExpanded(false)
+    setFillsScreen(false)
+    releaseMacFullscreen()
+  }, [releaseMacFullscreen])
+
+  // A preview can unmount when the vault locks while the app is in the background.
+  useEffect(() => releaseMacFullscreen, [releaseMacFullscreen])
 
   function sync(event: SyntheticEvent<HTMLVideoElement>) {
     const el = event.currentTarget
@@ -73,19 +97,22 @@ export function VideoControls({ src }: { src: string }) {
       setFullscreen(document.fullscreenElement === player.current)
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && expanded) setExpanded(false)
+      if (event.key !== 'Escape' || !expanded) return
+      event.preventDefault()
+      event.stopPropagation()
+      collapse()
     }
     window.addEventListener('pointerup', stopScrubbing)
     window.addEventListener('pointercancel', stopScrubbing)
-    window.addEventListener('keydown', escape)
+    window.addEventListener('keydown', escape, true)
     document.addEventListener('fullscreenchange', syncFullscreen)
     return () => {
       window.removeEventListener('pointerup', stopScrubbing)
       window.removeEventListener('pointercancel', stopScrubbing)
-      window.removeEventListener('keydown', escape)
+      window.removeEventListener('keydown', escape, true)
       document.removeEventListener('fullscreenchange', syncFullscreen)
     }
-  }, [expanded])
+  }, [expanded, collapse])
 
   async function togglePlay() {
     const el = video.current
@@ -110,7 +137,25 @@ export function VideoControls({ src }: { src: string }) {
       return
     }
     if (expanded) {
-      setExpanded(false)
+      collapse()
+      return
+    }
+    if (isMac && '__TAURI_INTERNALS__' in window) {
+      // WKWebView's DOM fullscreen can move focus away from the main window.
+      // Fill the screen with the existing Tauri window instead; real blur still locks.
+      setExpanded(true)
+      const appWindow = getCurrentWindow()
+      const pending = restoreMacWindow.current.then(() => appWindow.isFullscreen()).then(async alreadyFullscreen => {
+        if (macFullscreen.current !== pending) return false
+        if (alreadyFullscreen) {
+          setFillsScreen(true)
+          return false
+        }
+        await appWindow.setSimpleFullscreen(true)
+        if (macFullscreen.current === pending) setFillsScreen(true)
+        return true
+      }).catch(() => false)
+      macFullscreen.current = pending
       return
     }
     try {
@@ -132,7 +177,7 @@ export function VideoControls({ src }: { src: string }) {
   const fullscreenLabel = fullscreen || expanded ? t("退出全屏") : t("全屏")
 
   return (
-    <div ref={player} role="group" aria-label={t("视频播放器")} className={'vault-video' + (expanded ? ' vault-video-expanded' : '')}>
+    <div ref={player} role="group" aria-label={t("视频播放器")} className={'vault-video' + (expanded ? ' vault-video-expanded' : '') + (fillsScreen ? ' vault-video-screen' : '')}>
       <div className="vault-video-stage">
         <video ref={attachVideo} muted playsInline preload="metadata" src={src}
           onLoadStart={sync} onLoadedMetadata={sync} onDurationChange={sync} onTimeUpdate={sync}
