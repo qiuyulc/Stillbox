@@ -1,3 +1,4 @@
+import { useI18n } from '../../lib/i18n'
 import { FolderLock, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -9,6 +10,7 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
   close: () => void
   enterPrivate: (password: string) => Promise<boolean>
 }) {
+  const { t, message } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const errorId = useId()
@@ -39,7 +41,7 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
     setError('')
     try {
       if (await enterPrivate(password)) close()
-      else setError('暂时无法进入，请重试。')
+      else setError(t("暂时无法进入，请重试。"))
     } catch (reason) {
       setError(errorMessage(reason))
     } finally {
@@ -55,22 +57,22 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
     }}>
     <header className="recovery-key-header">
       <FolderLock size={18} aria-hidden="true" />
-      <h2 id={title}>进入私密目录</h2>
-      <Button variant="vault" className="settings-close" aria-label="关闭私密目录验证" onClick={close} disabled={busy}>
+      <h2 id={title}>{t("进入私密目录")}</h2>
+      <Button variant="vault" className="settings-close" aria-label={t("关闭私密目录验证")} onClick={close} disabled={busy}>
         <X size={17} aria-hidden="true" />
       </Button>
     </header>
     <form onSubmit={enter}>
       <div className="recovery-key-body private-password-body">
-        <p>请重新输入当前仓库的登录密码。</p>
-        <label htmlFor={inputId}>登录密码</label>
-        <Input id={inputId} name="password" type="password" autoComplete="off" placeholder="输入登录密码"
+        <p>{t("请重新输入当前仓库的登录密码。")}</p>
+        <label htmlFor={inputId}>{t("登录密码")}</label>
+        <Input id={inputId} name="password" type="password" autoComplete="off" placeholder={t("输入登录密码")}
           disabled={busy} required aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} />
-        {error && <p id={errorId} className="error" role="alert">{error}</p>}
+        {error && <p id={errorId} className="error" role="alert">{message(error)}</p>}
       </div>
       <footer className="recovery-key-footer">
-        <Button variant="vault" disabled={busy} onClick={close}>返回</Button>
-        <Button variant="vault" type="submit" className="primary" disabled={busy}>{busy ? '正在验证…' : '进入私密目录'}</Button>
+        <Button variant="vault" disabled={busy} onClick={close}>{t("返回")}</Button>
+        <Button variant="vault" type="submit" className="primary" disabled={busy}>{busy ? t("正在验证…") : t("进入私密目录")}</Button>
       </footer>
     </form>
   </dialog>

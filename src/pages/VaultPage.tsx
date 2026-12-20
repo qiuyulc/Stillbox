@@ -1,3 +1,4 @@
+import { useI18n } from '../lib/i18n'
 import { useCallback, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMatch, useNavigate } from 'react-router'
@@ -29,6 +30,7 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
   preferences: ReturnType<typeof useAppPreferences>
   onSetPrivate: (value: boolean, password?: string) => Promise<boolean>
 }) {
+  const { t, message } = useI18n()
   const files = useVaultWorkspace(state, onState)
   const navigate = useNavigate()
   const showingSettings = Boolean(useMatch('/vault/settings'))
@@ -73,22 +75,21 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
       showingSettings={showingSettings} openWorkspace={openWorkspace} openSettings={openSettings}
       exitPrivate={() => { void onSetPrivate(false) }} />
     {showingSettings ? <VaultSettingsPage repository={state.repository} privateView={state.private_view}
-      bindings={bindings} update={preferences.update} loading={preferences.loading} loadError={preferences.loadError}
+      preferences={preferences}
       changePassword={() => setSettingsDialog('password')} resetRecovery={() => setSettingsDialog('recovery')}
       openPrivate={() => setSettingsDialog('private')} /> : <main className="main">
       <header>
-        <div><small>{state.private_view ? 'PRIVATE DIRECTORY' : 'ENCRYPTED WORKSPACE'}</small>
-          <h1>{state.private_view ? '私密目录' : '文件保险箱'}</h1>
-          <p>{state.private_view ? '这里的项目不会出现在普通文件列表或搜索里。' : '点文件旁的「预览」查看内容，右键查看更多操作。'}</p>
+        <div><small>{state.private_view ? t("私密空间") : t("加密工作区")}</small>
+          <h1>{state.private_view ? t("私密目录") : t("文件保险箱")}</h1>
+          <p>{state.private_view ? t("这里的项目不会出现在普通文件列表或搜索里。") : t("点文件旁的「预览」查看内容，右键查看更多操作。")}</p>
         </div>
         <div className="actions">
           <Button variant="vault" className="icon-label" disabled={files.busy} onClick={() => files.pickImport('files')}>
-            <Plus size={16} aria-hidden="true" />锁入文件
-          </Button>
-          <Button variant="vault" className="primary" disabled={files.busy} onClick={() => files.pickImport('folder')}>锁入文件夹</Button>
+            <Plus size={16} aria-hidden="true" />{t("锁入文件")}</Button>
+          <Button variant="vault" className="primary" disabled={files.busy} onClick={() => files.pickImport('folder')}>{t("锁入文件夹")}</Button>
         </div>
       </header>
-      {error && <div className="error" role="alert">{error}</div>}
+      {error && <div className="error" role="alert">{message(error)}</div>}
       <Group orientation="horizontal" className="grid">
         <Panel id="files" defaultSize={preview ? '54%' : '100%'} minSize="300px">
           <VaultFileList entries={files.visibleEntries} selected={files.selected} breadcrumbs={files.breadcrumbs}
@@ -104,7 +105,7 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
             privateView={state.private_view} busy={files.busy} changePrivacy={() => files.changeFilePrivacy(entry)} />
         </Panel>}
       </Group>
-      <footer>{state.status || '已解锁 · 密钥仅在内存中使用'}</footer>
+      <footer>{message(state.status) || t("已解锁 · 密钥仅在内存中使用")}</footer>
     </main>}
     {showingSettings && settingsDialog === 'private' && <PrivateDirectoryDialog close={() => setSettingsDialog(null)}
       enterPrivate={password => onSetPrivate(true, password)} />}
@@ -112,7 +113,7 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
       onChange={async input => { onState(await vaultApi.changePassword(input)) }} />}
     {showingSettings && settingsDialog === 'recovery' && <RecoveryKeyDialog onClose={() => setSettingsDialog(null)} onRegenerate={vaultApi.regenerateRecovery} />}
     {folderDialog && <FolderDialog close={() => setFolderDialog(false)} create={name => files.run(() => vaultApi.createFolder(name, files.parent))} />}
-    {moveEntry && <MoveDialog key={moveEntry.id} entries={state.entries} entry={moveEntry} rootLabel={state.private_view ? '私密目录' : '保险箱'}
+    {moveEntry && <MoveDialog key={moveEntry.id} entries={state.entries} entry={moveEntry} rootLabel={state.private_view ? t("私密目录") : t("保险箱")}
       error={error} onClose={() => setMoveEntry(null)}
       onCreateFolder={async (name, parent) => (await files.run(() => vaultApi.createFolder(name, parent)))?.entries ?? null}
       onMove={(id, parent) => files.run(() => vaultApi.move(id, parent))} />}

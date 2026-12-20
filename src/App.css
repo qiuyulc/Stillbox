@@ -273,3 +273,29 @@ body{overflow:hidden;}
 .settings-page-rows .settings-entry strong{font-size:12px;font-weight:600}
 .shortcut-settings-actions{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted)}
 .shortcut-settings-actions button{padding:5px 8px;font-size:11px}
+
+.language-panel{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:12px 0}
+.language-panel label{display:inline-flex;align-items:center;gap:6px;color:var(--soft);font-size:12px}
+.language-panel label svg{color:#9bc5f8}
+/* shadcn Select, themed to match Stillbox's desktop controls. */
+.stillbox-select-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;min-width:140px;min-height:30px;padding:4px 8px;font-size:12px;text-align:start}
+.stillbox-select-trigger>svg{flex:none;color:#9bc5f8}
+.stillbox-select-content{z-index:60;min-width:var(--radix-select-trigger-width,140px);max-height:var(--radix-select-content-available-height,240px);overflow:hidden;padding:4px;border:1px solid #414951;border-radius:7px;background:#20262e;color:#e5e9ee;box-shadow:0 8px 25px #0008;font-size:12px}
+.stillbox-select-item{position:relative;display:flex;align-items:center;min-height:29px;padding:4px 28px 4px 8px;border-radius:4px;outline:none;cursor:default;white-space:nowrap}
+.stillbox-select-item[data-highlighted]{background:#293d53;color:#f0f6ff}
+.stillbox-select-item[data-disabled]{opacity:.5}
+.stillbox-select-indicator{position:absolute;inset-inline-end:8px;color:#9bc5f8}
+.stillbox-select-scroll{display:grid;place-items:center;height:20px;color:#a8bfd7}
+.language-panel .error{margin:0;flex-basis:100%}
+.language-panel-compact{position:fixed;bottom:12px;right:16px;margin:0;justify-content:end}
+
+/* Center the whole sign-in block without clipping it at short window heights. */
+.onboard-login-frame{height:100%;display:flex;flex-direction:column;overflow:auto;padding-block:56px}
+.onboard-login-frame>.onboard-login-content{flex:none;margin:auto;max-height:none;overflow:visible;padding:0}
+
+/* Give the login language picker a stable spot before the password form. */
+.onboard-login-frame{padding-block:38px}
+.login-card-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin-bottom:13px}
+.login-card-top .step{margin:0}
+.login-card-top .language-panel{margin:0 0 0 auto;justify-content:flex-end;gap:7px 9px}
+.login-card-top .language-panel label{color:var(--muted);font-size:11px}

@@ -140,8 +140,12 @@ impl Serialize for RecoveryPhrase {
 #[tauri::command] fn get_state(state: State<'_, Arc<Mutex<Backend>>>) -> UiState { state.lock().unwrap().snapshot() }
 
 #[tauri::command]
-async fn choose_repository(relocate_from: Option<PathBuf>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<Option<UiState>, String> {
-    let title = if relocate_from.is_some() { "重新定位已有仓库" } else { "选择保险箱仓库目录" };
+async fn choose_repository(relocate_from: Option<PathBuf>, locale: Option<String>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<Option<UiState>, String> {
+    let title = if relocate_from.is_some() {
+        file_dialog_title(locale.as_deref(), "重新定位已有仓库", "Relocate Existing Vault")
+    } else {
+        file_dialog_title(locale.as_deref(), "选择保险箱仓库目录", "Choose Vault Folder")
+    };
     let Some(directory) = AsyncFileDialog::new().set_title(title).pick_folder().await else {
         return Ok(None);
     };
@@ -214,8 +218,8 @@ async fn forget_recent_repository(path: PathBuf, state: State<'_, Arc<Mutex<Back
 }
 
 #[tauri::command]
-async fn find_repositories() -> Result<Option<RepositoryScan>, String> {
-    let Some(directory) = AsyncFileDialog::new().set_title("选择要查找 Stillbox 仓库的目录").pick_folder().await else {
+async fn find_repositories(locale: Option<String>) -> Result<Option<RepositoryScan>, String> {
+    let Some(directory) = AsyncFileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择要查找 Stillbox 仓库的目录", "Choose Where to Search for Stillbox Vaults")).pick_folder().await else {
         return Ok(None);
     };
     let root = directory.path().to_path_buf();
@@ -446,14 +450,18 @@ fn apply_private_view(app: &mut Backend, private: bool, password: Option<&str>) 
     app.switch_directory_view(true)
 }
 
+fn file_dialog_title(locale: Option<&str>, chinese: &'static str, english: &'static str) -> &'static str {
+    if locale == Some("en") { english } else { chinese }
+}
+
 #[tauri::command]
-fn pick_files() -> Vec<String> { FileDialog::new().set_title("选择要锁入的文件").pick_files().unwrap_or_default().into_iter().map(|p| p.display().to_string()).collect() }
+fn pick_files(locale: Option<String>) -> Vec<String> { FileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择要锁入的文件", "Choose Files to Import")).pick_files().unwrap_or_default().into_iter().map(|p| p.display().to_string()).collect() }
 #[tauri::command]
-fn pick_folder() -> Option<String> { FileDialog::new().set_title("选择要锁入的文件夹").pick_folder().map(|p| p.display().to_string()) }
+fn pick_folder(locale: Option<String>) -> Option<String> { FileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择要锁入的文件夹", "Choose Folder to Import")).pick_folder().map(|p| p.display().to_string()) }
 #[tauri::command]
-fn pick_export_file(name: String) -> Option<String> { FileDialog::new().set_title("选择恢复位置").set_file_name(name).save_file().map(|p| p.display().to_string()) }
+fn pick_export_file(name: String, locale: Option<String>) -> Option<String> { FileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择恢复位置", "Choose Restore Location")).set_file_name(name).save_file().map(|p| p.display().to_string()) }
 #[tauri::command]
-fn pick_export_folder() -> Option<String> { FileDialog::new().set_title("选择恢复目录").pick_folder().map(|p| p.display().to_string()) }
+fn pick_export_folder(locale: Option<String>) -> Option<String> { FileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择恢复目录", "Choose Restore Folder")).pick_folder().map(|p| p.display().to_string()) }
 
 #[tauri::command]
 async fn import_paths(paths: Vec<String>, parent: Option<String>, move_originals: Option<bool>, expected_repository: Option<PathBuf>, expected_private_view: Option<bool>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
@@ -1009,7 +1017,7 @@ fn close_video_url(url: String, state: State<'_, Arc<Mutex<Backend>>>) {
 
 fn main() {
     tauri::Builder::default().manage(Arc::new(Mutex::new(Backend::new())))
-        .invoke_handler(tauri::generate_handler![app_preferences::get_app_preferences, app_preferences::save_app_preferences, get_state, choose_repository, list_recent_repositories, forget_recent_repository, find_repositories, open_existing_repository, initialize_vault, finish_setup, unlock, recover_password, change_password, regenerate_recovery_key, lock, set_private_view, pick_files, pick_folder, pick_export_file, pick_export_folder, import_paths, create_folder, move_entry, set_file_private, preview, export_entry, delete_entry, get_video_url, close_video_url])
+        .invoke_handler(tauri::generate_handler![app_preferences::get_app_preferences, app_preferences::save_app_preferences, app_preferences::save_app_language, get_state, choose_repository, list_recent_repositories, forget_recent_repository, find_repositories, open_existing_repository, initialize_vault, finish_setup, unlock, recover_password, change_password, regenerate_recovery_key, lock, set_private_view, pick_files, pick_folder, pick_export_file, pick_export_folder, import_paths, create_folder, move_entry, set_file_private, preview, export_entry, delete_entry, get_video_url, close_video_url])
         .run(tauri::generate_context!()).expect("启动 Stillbox 失败");
 }
 

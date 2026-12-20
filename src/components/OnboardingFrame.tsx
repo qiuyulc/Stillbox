@@ -1,12 +1,17 @@
+import { useI18n } from '../lib/i18n'
 import type { ReactNode } from 'react'
 import { BrandHeader } from './BrandHeader'
 
 export function OnboardingFrame({ children, login = false }: { children: ReactNode; login?: boolean }) {
-  return <main className="onboard"><BrandHeader /><section className={'card narrow' + (login ? ' login' : '')}>
+  const content = <><BrandHeader /><section className={'card narrow' + (login ? ' login' : '')}>
     {children}
-  </section></main>
+  </section></>
+  return login
+    ? <main className="onboard-login-frame"><div className="onboard onboard-login-content">{content}</div></main>
+    : <main className="onboard">{content}</main>
 }
 
 export function FormError({ message }: { message: string }) {
-  return message ? <div className="error" role="alert">{message}</div> : null
+  const { message: localized } = useI18n()
+  return message ? <div className="error" role="alert">{localized(message)}</div> : null
 }

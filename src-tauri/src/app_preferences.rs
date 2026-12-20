@@ -44,20 +44,44 @@ impl Shortcuts {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Language {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "zh-CN")]
+    SimplifiedChinese,
+    #[serde(rename = "en")]
+    English,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
-struct Preferences {
+pub struct Preferences {
     version: u32,
-    shortcuts: Shortcuts,
+    #[serde(default)]
+    shortcuts: Option<Shortcuts>,
+    #[serde(default)]
+    language: Language,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            shortcuts: None,
+            language: Language::System,
+        }
+    }
 }
 
 fn path() -> PathBuf {
     super::config_path().with_file_name("preferences.json")
 }
 
-fn read_at(path: &Path) -> Result<Option<Shortcuts>, String> {
+fn read_at(path: &Path) -> Result<Preferences, String> {
     let data = match fs::read(path) {
         Ok(bytes) => bytes,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Preferences::default()),
         Err(_) => return Err("无法读取应用设置".into()),
     };
     let prefs: Preferences =
@@ -65,35 +89,51 @@ fn read_at(path: &Path) -> Result<Option<Shortcuts>, String> {
     if prefs.version != VERSION {
         return Err("应用设置版本不受支持".into());
     }
-    prefs.shortcuts.validate()?;
-    Ok(Some(prefs.shortcuts))
+    if let Some(shortcuts) = &prefs.shortcuts {
+        shortcuts.validate()?;
+    }
+    Ok(prefs)
 }
 
-fn save_at(path: &Path, shortcuts: Shortcuts, only_if_missing: bool) -> Result<Shortcuts, String> {
-    let _lock = WRITE_LOCK
-        .lock()
-        .map_err(|_| "应用设置暂不可用".to_string())?;
-    if only_if_missing {
-        if let Some(saved) = read_at(path)? {
-            return Ok(saved);
-        }
-    }
-    shortcuts.validate()?;
+fn commit(path: &Path, prefs: &Preferences) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "应用设置目录无效".to_string())?;
     fs::create_dir_all(parent).map_err(|_| "无法创建应用设置目录".to_string())?;
-    let data = serde_json::to_vec_pretty(&Preferences {
-        version: VERSION,
-        shortcuts: shortcuts.clone(),
-    })
-    .map_err(|_| "无法保存应用设置".to_string())?;
-    super::atomic_write(path, &data).map_err(|_| "无法保存应用设置，原配置未更改".to_string())?;
-    Ok(shortcuts)
+    let data = serde_json::to_vec_pretty(prefs).map_err(|_| "无法保存应用设置".to_string())?;
+    super::atomic_write(path, &data).map_err(|_| "无法保存应用设置，原配置未更改".to_string())
+}
+
+fn save_at(
+    path: &Path,
+    shortcuts: Shortcuts,
+    only_if_missing: bool,
+) -> Result<Preferences, String> {
+    let _lock = WRITE_LOCK
+        .lock()
+        .map_err(|_| "应用设置暂不可用".to_string())?;
+    let mut prefs = read_at(path)?;
+    if only_if_missing && prefs.shortcuts.is_some() {
+        return Ok(prefs);
+    }
+    shortcuts.validate()?;
+    prefs.shortcuts = Some(shortcuts);
+    commit(path, &prefs)?;
+    Ok(prefs)
+}
+
+fn save_language_at(path: &Path, language: Language) -> Result<Preferences, String> {
+    let _lock = WRITE_LOCK
+        .lock()
+        .map_err(|_| "应用设置暂不可用".to_string())?;
+    let mut prefs = read_at(path)?;
+    prefs.language = language;
+    commit(path, &prefs)?;
+    Ok(prefs)
 }
 
 #[tauri::command]
-pub fn get_app_preferences() -> Result<Option<Shortcuts>, String> {
+pub fn get_app_preferences() -> Result<Preferences, String> {
     read_at(&path())
 }
 
@@ -101,8 +141,13 @@ pub fn get_app_preferences() -> Result<Option<Shortcuts>, String> {
 pub fn save_app_preferences(
     shortcuts: Shortcuts,
     only_if_missing: bool,
-) -> Result<Shortcuts, String> {
+) -> Result<Preferences, String> {
     save_at(&path(), shortcuts, only_if_missing)
+}
+
+#[tauri::command]
+pub fn save_app_language(language: Language) -> Result<Preferences, String> {
+    save_language_at(&path(), language)
 }
 
 #[cfg(test)]
@@ -128,13 +173,46 @@ mod tests {
     fn migration_does_not_replace_existing_settings() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("config").join("preferences.json");
-        assert_eq!(read_at(&path).unwrap(), None);
+        assert_eq!(read_at(&path).unwrap().shortcuts, None);
         let legacy = settings("k");
-        assert_eq!(save_at(&path, legacy.clone(), true).unwrap(), legacy);
-        assert_eq!(save_at(&path, settings("j"), true).unwrap(), legacy);
+        assert_eq!(
+            save_at(&path, legacy.clone(), true).unwrap().shortcuts,
+            Some(legacy.clone())
+        );
+        assert_eq!(
+            save_at(&path, settings("j"), true).unwrap().shortcuts,
+            Some(legacy)
+        );
         let updated = settings("j");
-        assert_eq!(save_at(&path, updated.clone(), false).unwrap(), updated);
-        assert_eq!(read_at(&path).unwrap(), Some(updated));
+        assert_eq!(
+            save_at(&path, updated.clone(), false).unwrap().shortcuts,
+            Some(updated.clone())
+        );
+        assert_eq!(read_at(&path).unwrap().shortcuts, Some(updated));
+    }
+    #[test]
+    fn older_preferences_and_language_updates_preserve_shortcuts() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("preferences.json");
+        let old = settings("k");
+        fs::write(
+            &path,
+            serde_json::to_vec(&serde_json::json!({ "version": VERSION, "shortcuts": old }))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(read_at(&path).unwrap().language, Language::System);
+        assert_eq!(
+            save_language_at(&path, Language::English)
+                .unwrap()
+                .shortcuts,
+            Some(old)
+        );
+        assert_eq!(
+            save_at(&path, settings("j"), false).unwrap().language,
+            Language::English
+        );
+        assert_eq!(read_at(&path).unwrap().language, Language::English);
     }
     #[test]
     fn invalid_bindings_do_not_change_saved_preferences() {
@@ -146,6 +224,6 @@ mod tests {
         duplicate.search = duplicate.new_folder.clone();
         assert!(save_at(&path, duplicate, false).is_err());
         assert!(save_at(&path, settings("q"), false).is_err());
-        assert_eq!(read_at(&path).unwrap(), Some(before));
+        assert_eq!(read_at(&path).unwrap().shortcuts, Some(before));
     }
 }

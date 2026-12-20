@@ -1,3 +1,4 @@
+import { useI18n } from '../lib/i18n'
 import { Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, SyntheticEvent } from 'react'
@@ -15,6 +16,7 @@ const initialMedia = { duration: 0, time: 0, paused: true, ended: false, volume:
 const trackFill = (percent: number) => ({ '--track-fill': percent + '%' }) as CSSProperties
 
 export function VideoControls({ src }: { src: string }) {
+  const { t } = useI18n()
   const player = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const progress = useRef<HTMLInputElement>(null)
@@ -29,11 +31,11 @@ export function VideoControls({ src }: { src: string }) {
     const error = el.error
     const failed = error !== null
     const status = failed
-      ? (error.code === 3 ? '视频解码失败' : '视频加载失败，或当前系统不支持此编码')
-      : el.seeking ? '正在定位…'
-        : el.ended ? '播放结束'
-          : el.readyState < 1 ? '正在读取视频…'
-            : !el.paused && el.readyState < 3 ? '正在缓冲…' : ''
+      ? (error.code === 3 ? t("视频解码失败") : t("视频加载失败，或当前系统不支持此编码"))
+      : el.seeking ? t("正在定位…")
+        : el.ended ? t("播放结束")
+          : el.readyState < 1 ? t("正在读取视频…")
+            : !el.paused && el.readyState < 3 ? t("正在缓冲…") : ''
     setMedia({
       duration: Number.isFinite(el.duration) ? el.duration : 0,
       time: el.currentTime,
@@ -90,7 +92,7 @@ export function VideoControls({ src }: { src: string }) {
       await el.play()
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        setMedia(previous => ({ ...previous, status: '无法播放此视频' }))
+        setMedia(previous => ({ ...previous, status: t("无法播放此视频") }))
       }
     }
   }
@@ -117,22 +119,22 @@ export function VideoControls({ src }: { src: string }) {
 
   const shownTime = Math.min(scrubTime ?? media.time, media.duration)
   const canSeek = media.duration > 0 && !media.failed
-  const playLabel = media.ended ? '重新播放' : media.paused ? '播放' : '暂停'
+  const playLabel = media.ended ? t("重新播放") : media.paused ? t("播放") : t("暂停")
   const silent = media.muted || media.volume === 0
   const displayedVolume = silent ? 0 : media.volume
-  const fullscreenLabel = fullscreen || expanded ? '退出全屏' : '全屏'
+  const fullscreenLabel = fullscreen || expanded ? t("退出全屏") : t("全屏")
 
   return (
-    <div ref={player} role="group" aria-label="视频播放器" className={'vault-video' + (expanded ? ' vault-video-expanded' : '')}>
+    <div ref={player} role="group" aria-label={t("视频播放器")} className={'vault-video' + (expanded ? ' vault-video-expanded' : '')}>
       <div className="vault-video-stage">
         <video ref={video} playsInline preload="metadata" src={src}
           onLoadStart={sync} onLoadedMetadata={sync} onDurationChange={sync} onTimeUpdate={sync}
           onPlay={sync} onPlaying={sync} onPause={sync} onWaiting={sync} onCanPlay={sync}
           onSeeking={sync} onSeeked={sync} onEnded={sync} onVolumeChange={sync} onError={sync} />
-        {media.status && <span className="vault-video-status" role="status">{media.status}</span>}
+        {media.status && <span className="vault-video-status" role="status">{t(media.status)}</span>}
       </div>
       <div className="vault-video-controls">
-        <input ref={progress} className="vault-video-range" type="range" aria-label="播放进度"
+        <input ref={progress} className="vault-video-range" type="range" aria-label={t("播放进度")}
           aria-valuetext={formatTime(shownTime) + ' / ' + formatTime(media.duration)}
           min={0} max={media.duration || 1} step="any" value={shownTime} disabled={!canSeek}
           style={trackFill(media.duration ? shownTime / media.duration * 100 : 0)}
@@ -156,8 +158,8 @@ export function VideoControls({ src }: { src: string }) {
           </Button>
           <span className="vault-video-time">{formatTime(shownTime)} <span>/ {formatTime(media.duration)}</span></span>
           <div className="vault-video-actions">
-            <Button variant="ghost" type="button" className="vault-video-button" title={silent ? '取消静音' : '静音'}
-              aria-label="静音" aria-pressed={silent} onClick={() => {
+            <Button variant="ghost" type="button" className="vault-video-button" title={silent ? t("取消静音") : t("静音")}
+              aria-label={t("静音")} aria-pressed={silent} onClick={() => {
                 const el = video.current
                 if (!el) return
                 if (el.volume === 0) el.volume = 0.5
@@ -165,7 +167,7 @@ export function VideoControls({ src }: { src: string }) {
               }}>
               {silent ? <VolumeX size={16} /> : <Volume2 size={16} />}
             </Button>
-            <input className="vault-video-range vault-video-volume" type="range" aria-label="音量"
+            <input className="vault-video-range vault-video-volume" type="range" aria-label={t("音量")}
               min={0} max={1} step={0.05} value={displayedVolume} style={trackFill(displayedVolume * 100)}
               onChange={event => {
                 const el = video.current

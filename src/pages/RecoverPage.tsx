@@ -1,3 +1,4 @@
+import { useI18n } from '../lib/i18n'
 import type { FormEvent } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
 import { Button } from '../components/ui/button'
@@ -11,6 +12,7 @@ export function RecoverPage({ error, busy, onBack, onSubmit }: {
   onBack: () => void
   onSubmit: (input: RecoveryInput) => void
 }) {
+  const { t } = useI18n()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -23,17 +25,17 @@ export function RecoverPage({ error, busy, onBack, onSubmit }: {
   }
 
   return <OnboardingFrame>
-    <div className="step">恢复访问权限</div>
-    <h2>使用恢复码重置密码</h2>
-    <p>输入最近一次保存的 12 个英文单词。</p>
+    <div className="step">{t("恢复访问权限")}</div>
+    <h2>{t("使用恢复码重置密码")}</h2>
+    <p>{t("输入最近一次保存的 12 个英文单词。")}</p>
     <form onSubmit={submit}>
-      <label>恢复码<Textarea id="rc" name="recovery" rows={3} placeholder="输入或粘贴 12 个英文单词" required /></label>
-      <label>新密码<Input id="rp" name="password" type="password" autoComplete="new-password" placeholder="至少 10 个字符" required /></label>
-      <label>确认新密码<Input id="rpc" name="confirm" type="password" autoComplete="new-password" placeholder="再输入一次新密码" required /></label>
+      <label>{t("恢复码")}<Textarea id="rc" name="recovery" rows={3} placeholder={t("输入或粘贴 12 个英文单词")} required /></label>
+      <label>{t("新密码")}<Input id="rp" name="password" type="password" autoComplete="new-password" placeholder={t("至少 10 个字符")} required /></label>
+      <label>{t("确认新密码")}<Input id="rpc" name="confirm" type="password" autoComplete="new-password" placeholder={t("再输入一次新密码")} required /></label>
       <FormError message={error} />
       <div className="actions">
-        <Button variant="vault" disabled={busy} onClick={onBack}>返回</Button>
-        <Button variant="vault" type="submit" className="primary" disabled={busy}>重置密码</Button>
+        <Button variant="vault" disabled={busy} onClick={onBack}>{t("返回")}</Button>
+        <Button variant="vault" type="submit" className="primary" disabled={busy}>{t("重置密码")}</Button>
       </div>
     </form>
   </OnboardingFrame>

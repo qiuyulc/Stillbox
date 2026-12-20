@@ -28,6 +28,11 @@ export type Preview = { kind: 'text' | 'image' | 'video' | 'message' | 'folder';
 export type RecentRepository = { path: string; available: boolean }
 export type RepositoryScan = { root: string; repositories: string[]; partial: boolean; inaccessible: number }
 
+import type { AppLanguage } from './locales'
+
+let fileDialogLocale: AppLanguage = 'en'
+export function setFileDialogLocale(locale: AppLanguage) { fileDialogLocale = locale }
+
 export const vaultApi = {
   state: () => invoke<VaultState>('get_state'),
   initialize: (input: PasswordInput) => invoke<VaultState>('initialize_vault', { input }),
@@ -39,18 +44,18 @@ export const vaultApi = {
   recover: (input: RecoveryInput) => invoke<VaultState>('recover_password', { input }),
   changePassword: (input: PasswordChange) => invoke<VaultState>('change_password', { input }),
   regenerateRecovery: () => invoke<string>('regenerate_recovery_key'),
-  chooseRepository: (relocateFrom?: string) => invoke<VaultState | null>('choose_repository', { relocateFrom }),
+  chooseRepository: (relocateFrom?: string) => invoke<VaultState | null>('choose_repository', { relocateFrom, locale: fileDialogLocale }),
   openRepository: (path: string) => invoke<VaultState>('open_existing_repository', { path }),
   listRecentRepositories: () => invoke<RecentRepository[]>('list_recent_repositories'),
   forgetRecentRepository: (path: string) => invoke<RecentRepository[]>('forget_recent_repository', { path }),
-  findRepositories: () => invoke<RepositoryScan | null>('find_repositories'),
-  pickFiles: () => invoke<string[]>('pick_files'),
-  pickFolder: () => invoke<string | null>('pick_folder'),
+  findRepositories: () => invoke<RepositoryScan | null>('find_repositories', { locale: fileDialogLocale }),
+  pickFiles: () => invoke<string[]>('pick_files', { locale: fileDialogLocale }),
+  pickFolder: () => invoke<string | null>('pick_folder', { locale: fileDialogLocale }),
   import: (paths: string[], parent: FolderId, moveOriginals: boolean, expectedRepository: string, expectedPrivateView: boolean) =>
     invoke<VaultState>('import_paths', { paths, parent, moveOriginals, expectedRepository, expectedPrivateView }),
   export: (id: string, target: string) => invoke<VaultState>('export_entry', { id, target }),
-  pickExportFolder: () => invoke<string | null>('pick_export_folder'),
-  pickExportFile: (name: string) => invoke<string | null>('pick_export_file', { name }),
+  pickExportFolder: () => invoke<string | null>('pick_export_folder', { locale: fileDialogLocale }),
+  pickExportFile: (name: string) => invoke<string | null>('pick_export_file', { name, locale: fileDialogLocale }),
   delete: (id: string, expectedRepository: string, expectedIds: string[]) =>
     invoke<VaultState>('delete_entry', { id, expectedRepository, expectedIds }),
   createFolder: (name: string, parent: FolderId) => invoke<VaultState>('create_folder', { name, parent }),

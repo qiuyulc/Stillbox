@@ -1,3 +1,4 @@
+import { useI18n } from '../../lib/i18n'
 import { ChevronRight } from 'lucide-react'
 import { Button } from './button'
 
@@ -7,8 +8,9 @@ type Crumb = {
 }
 
 export function Breadcrumb({ items, onNavigate }: { items: readonly Crumb[]; onNavigate: (id: string | null) => void }) {
+  const { t } = useI18n()
   return (
-    <nav aria-label="目录路径" data-slot="breadcrumb" className="folder-breadcrumb">
+    <nav aria-label={t("目录路径")} data-slot="breadcrumb" className="folder-breadcrumb">
       <ol>
         {items.map((item, index) => (
           <li key={item.id ?? 'root'}>

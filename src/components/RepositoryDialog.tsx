@@ -1,3 +1,4 @@
+import { useI18n } from '../lib/i18n'
 import { Clock3, FolderOpen, HardDrive, Search, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from './ui/button'
@@ -13,6 +14,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
   forget: (path: string) => Promise<RecentRepository[]>
   open: (path: string) => Promise<boolean>
 }) {
+  const { t, message } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const task = useRef<Task | null>(null)
@@ -30,7 +32,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
   useEffect(() => {
     let active = true
     listRecent().then(paths => { if (active) setRecent(paths) }).catch(() => {
-      if (active) { setRecent([]); setError('无法读取最近使用记录，仍可手动选择仓库。') }
+      if (active) { setRecent([]); setError(t("无法读取最近使用记录，仍可手动选择仓库。")) }
     })
     return () => { active = false }
   }, [listRecent])
@@ -48,7 +50,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
         setRecent(await forget(path!))
       } else if (kind === 'open' ? await open(path!) : await choose(path)) onClose()
     } catch (err) {
-      setError(typeof err === 'string' ? err : '未能完成操作，请检查仓库是否可访问。')
+      setError(typeof err === 'string' ? err : t("未能完成操作，请检查仓库是否可访问。"))
       if (kind === 'open') {
         const updated = await listRecent().catch(() => null)
         if (updated) setRecent(updated)
@@ -71,14 +73,14 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
       {available ? <Button variant="vault" className="repository-choice" disabled={busy !== null} title={path}
         onClick={() => void perform('open', path)}>
         {location}
-        {active && <span className="repository-current">当前仓库</span>}
+        {active && <span className="repository-current">{t("当前仓库")}</span>}
       </Button> : <>
         <div className="repository-choice repository-unavailable" title={path}>
-          {location}<span className="repository-current">暂不可用</span>
+          {location}<span className="repository-current">{t("暂不可用")}</span>
         </div>
         <div className="repository-row-actions">
-          <Button variant="vault" aria-label={`重新定位：${label}`} disabled={busy !== null} onClick={() => void perform('relocate', path)}>重新定位</Button>
-          <Button variant="vault" aria-label={`从最近使用移除：${label}`} disabled={busy !== null} onClick={() => void perform('forget', path)}>从最近使用移除</Button>
+          <Button variant="vault" aria-label={t("重新定位：{0}", label)} disabled={busy !== null} onClick={() => void perform('relocate', path)}>{t("重新定位")}</Button>
+          <Button variant="vault" aria-label={t("从最近使用移除：{0}", label)} disabled={busy !== null} onClick={() => void perform('forget', path)}>{t("从最近使用移除")}</Button>
         </div>
       </>}
     </li>
@@ -87,37 +89,35 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
   return <dialog ref={dialog} className="repository-dialog" aria-labelledby={title}
     onCancel={event => { event.preventDefault(); if (!task.current) onClose() }}>
     <header className="repository-dialog-header">
-      <div><h2 id={title}>切换仓库</h2><p>选择仓库后，需要用它自己的密码解锁。</p></div>
-      <Button variant="vault" className="repository-close" aria-label="关闭" disabled={busy !== null} onClick={onClose}><X size={18} /></Button>
+      <div><h2 id={title}>{t("切换仓库")}</h2><p>{t("选择仓库后，需要用它自己的密码解锁。")}</p></div>
+      <Button variant="vault" className="repository-close" aria-label={t("关闭")} disabled={busy !== null} onClick={onClose}><X size={18} /></Button>
     </header>
     <div className="repository-dialog-body">
       <div className="repository-tools">
         <Button variant="vault" onClick={() => perform('choose')} disabled={busy !== null}>
-          <FolderOpen size={16} aria-hidden="true" /> 选择目录
-        </Button>
+          <FolderOpen size={16} aria-hidden="true" />{' '}{t("选择目录")}</Button>
         <Button variant="vault" className="repository-find" onClick={() => perform('scan')} disabled={busy !== null}>
-          <Search size={16} aria-hidden="true" /> 查找已有仓库
-        </Button>
+          <Search size={16} aria-hidden="true" />{' '}{t("查找已有仓库")}</Button>
       </div>
       {busy && <p className="repository-status" role="status">
-        {busy === 'scan' ? '选择目录后，将只在该目录内查找…' : busy === 'open' ? '正在切换仓库…' : busy === 'forget' ? '正在移除最近使用记录…' : '请选择仓库所在目录…'}
+        {busy === 'scan' ? t("选择目录后，将只在该目录内查找…") : busy === 'open' ? t("正在切换仓库…") : busy === 'forget' ? t("正在移除最近使用记录…") : t("请选择仓库所在目录…")}
       </p>}
-      {error && <p className="repository-error" role="alert">{error}</p>}
-      {result && <section className="repository-section" aria-label="查找结果">
-        <h3><Search size={15} aria-hidden="true" /> 查找结果 <span>{result.repositories.length}</span></h3>
+      {error && <p className="repository-error" role="alert">{message(error)}</p>}
+      {result && <section className="repository-section" aria-label={t("查找结果")}>
+        <h3><Search size={15} aria-hidden="true" />{' '}{t("查找结果")}{' '}<span>{result.repositories.length}</span></h3>
         <p title={result.root} className="repository-root">{result.root}</p>
         {result.repositories.length
           ? <ul className="repository-list">{result.repositories.map(path => row(path))}</ul>
-          : <p className="repository-empty">本次没有找到完整的 Stillbox 仓库。</p>}
+          : <p className="repository-empty">{t("本次没有找到完整的 Stillbox 仓库。")}</p>}
         {(result.partial || result.inaccessible > 0) && <p className="repository-status">
-          {result.partial && '已达到查找范围上限，可以选更小的目录继续。'}
-          {result.inaccessible > 0 && '部分目录无法访问，已跳过。'}
+          {result.partial && t("已达到查找范围上限，可以选更小的目录继续。")}
+          {result.inaccessible > 0 && t("部分目录无法访问，已跳过。")}
         </p>}
       </section>}
-      <section className="repository-section" aria-label="最近使用">
-        <h3><Clock3 size={15} aria-hidden="true" /> 最近使用</h3>
+      <section className="repository-section" aria-label={t("最近使用")}>
+        <h3><Clock3 size={15} aria-hidden="true" />{' '}{t("最近使用")}</h3>
         {recent?.length ? <ul className="repository-list">{recent.map(item => row(item.path, item.available))}</ul>
-          : <p className="repository-empty">{recent ? '还没有最近使用的仓库。' : '正在读取…'}</p>}
+          : <p className="repository-empty">{recent ? t("还没有最近使用的仓库。") : t("正在读取…")}</p>}
       </section>
     </div>
   </dialog>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { I18nProvider } from './lib/i18n'
+import { LanguageSelector } from './components/LanguageSelector'
 import { useAppPreferences } from './hooks/useAppPreferences'
 import { RepositoryDialog } from './components/RepositoryDialog'
 import { errorMessage, vaultApi } from './lib/vault-api'
@@ -19,6 +21,13 @@ const pageFor = {
 } as const
 
 export default function App() {
+  const preferences = useAppPreferences()
+  return <I18nProvider preference={preferences.language}>
+    <AppRoutes preferences={preferences} />
+  </I18nProvider>
+}
+
+function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPreferences> }) {
   const [state, setState] = useState<VaultState | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -27,7 +36,6 @@ export default function App() {
   const revision = useRef(0)
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const preferences = useAppPreferences()
 
   const runSessionAction = useCallback(async (action: () => Promise<VaultState>, propagateError = false) => {
     if (pending.current) return null
@@ -95,6 +103,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={screen === 'login' ? (
         <LoginPage key={state.repository} error={message} busy={busy}
+          languageControl={<LanguageSelector value={preferences.language}
+            update={preferences.updateLanguage} loading={preferences.loading} />}
           onUnlock={password => { void runSessionAction(() => vaultApi.unlock(password)) }}
           onRecover={() => { clearError(); navigate('/recover', { replace: true }) }}
           onChoose={() => setRepositoryPicker(true)} />
@@ -119,6 +129,8 @@ export default function App() {
       <Route path="/vault/*" element={pathname === workspacePath || pathname === '/vault/settings' ? workspace : redirect} />
       <Route path="*" element={redirect} />
     </Routes>
+    {(pathname === '/setup' || pathname === '/recover') && (screen === 'setup' || screen === 'login') && <LanguageSelector compact
+      value={preferences.language} update={preferences.updateLanguage} loading={preferences.loading} />}
     {repositoryPicker && screen !== 'recovery' && <RepositoryDialog current={state.repository}
       onClose={() => setRepositoryPicker(false)} listRecent={vaultApi.listRecentRepositories}
       scan={vaultApi.findRepositories} choose={path => changeRepository(() => vaultApi.chooseRepository(path))}

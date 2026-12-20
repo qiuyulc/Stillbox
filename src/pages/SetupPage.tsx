@@ -1,3 +1,4 @@
+import { useI18n } from '../lib/i18n'
 import type { FormEvent } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
 import { Button } from '../components/ui/button'
@@ -11,6 +12,7 @@ export function SetupPage({ repository, error, busy, onChoose, onSubmit }: {
   onChoose: () => void
   onSubmit: (input: PasswordInput) => void
 }) {
+  const { t } = useI18n()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -19,17 +21,17 @@ export function SetupPage({ repository, error, busy, onChoose, onSubmit }: {
   }
 
   return <OnboardingFrame>
-    <div className="step">01 / 初始化仓库</div>
-    <h2>把私密文件放进一个安静的空间</h2>
-    <p>加密文件只保存在本机，登录密码不会写入磁盘。</p>
+    <div className="step">{t("01 / 初始化仓库")}</div>
+    <h2>{t("把私密文件放进一个安静的空间")}</h2>
+    <p>{t("加密文件只保存在本机，登录密码不会写入磁盘。")}</p>
     <form onSubmit={submit}>
-      <label>仓库目录<div className="path"><span title={repository}>{repository}</span>
-        <Button variant="vault" disabled={busy} onClick={onChoose}>选择目录</Button>
+      <label>{t("仓库目录")}<div className="path"><span title={repository}>{repository}</span>
+        <Button variant="vault" disabled={busy} onClick={onChoose}>{t("选择目录")}</Button>
       </div></label>
-      <label>登录密码<Input id="p" name="password" type="password" autoComplete="new-password" placeholder="至少 10 个字符" required /></label>
-      <label>再次输入密码<Input id="pc" name="confirm" type="password" autoComplete="new-password" placeholder="再输入一次密码" required /></label>
+      <label>{t("登录密码")}<Input id="p" name="password" type="password" autoComplete="new-password" placeholder={t("至少 10 个字符")} required /></label>
+      <label>{t("再次输入密码")}<Input id="pc" name="confirm" type="password" autoComplete="new-password" placeholder={t("再输入一次密码")} required /></label>
       <FormError message={error} />
-      <Button variant="vault" type="submit" className="primary full" disabled={busy}>创建保险箱</Button>
+      <Button variant="vault" type="submit" className="primary full" disabled={busy}>{t("创建保险箱")}</Button>
     </form>
   </OnboardingFrame>
 }

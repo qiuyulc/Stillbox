@@ -1,3 +1,4 @@
+import { useI18n } from '../lib/i18n'
 import { Check, ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, HardDrive, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -16,9 +17,10 @@ type Props = {
 }
 
 const ROOT = ''
-const collator = new Intl.Collator('zh-CN', { numeric: true })
 
-export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFolder, rootLabel = '保险箱' }: Props) {
+export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFolder, rootLabel: suppliedRootLabel }: Props) {
+  const { t, message, locale } = useI18n()
+  const rootLabel = suppliedRootLabel ?? t("保险箱")
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const newFolderButton = useRef<HTMLButtonElement>(null)
@@ -29,6 +31,7 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
   const sourceParent = entry.parent ?? ROOT
 
   const { byId, byParent } = useMemo(() => {
+    const collator = new Intl.Collator(locale, { numeric: true })
     const folders = entries.filter(item => item.is_dir)
     const byId = new Map(folders.map(item => [item.id, item]))
     const byParent = new Map<string, Entry[]>()
@@ -40,7 +43,7 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
     }
     for (const siblings of byParent.values()) siblings.sort((a, b) => collator.compare(a.name, b.name))
     return { byId, byParent }
-  }, [entries])
+  }, [entries, locale])
 
   const lineage = (id: string) => {
     const parents = []
@@ -103,15 +106,15 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
         <div className={'move-tree-row' + (isSelected ? ' is-selected' : '')}>
           {hasChildren ? (
             <Button variant="ghost" type="button" className="move-tree-expander" aria-expanded={isOpen}
-              aria-label={(isOpen ? '收起 ' : '展开 ') + name} disabled={treeLocked} onClick={() => toggle(id)}>
+              aria-label={isOpen ? t("收起 {0}", name) : t("展开 {0}", name)} disabled={treeLocked} onClick={() => toggle(id)}>
               <ChevronRight size={14} />
             </Button>
           ) : <span className="move-tree-spacer" aria-hidden="true" />}
           <Button variant="ghost" type="button" className="move-tree-option" aria-pressed={isSelected} disabled={blocked || treeLocked} onClick={() => choose(id)}>
             <Icon size={16} className="move-tree-icon" aria-hidden="true" />
             <span className="move-tree-name" title={name}>{name}</span>
-            {current && <span className="move-tree-label">当前所在</span>}
-            {blocked && <span className="move-tree-label">正在移动</span>}
+            {current && <span className="move-tree-label">{t("当前所在")}</span>}
+            {blocked && <span className="move-tree-label">{t("正在移动")}</span>}
             {isSelected && <Check size={15} className="move-tree-check" aria-hidden="true" />}
           </Button>
         </div>
@@ -158,7 +161,7 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
       const created = next.find(folder => folder.is_dir && (folder.parent ?? ROOT) === parent &&
         folder.name === name && !byId.has(folder.id))
       if (!created) {
-        setLocalError('未能选中新文件夹，请取消新建后在列表中选择。')
+        setLocalError(t("未能选中新文件夹，请取消新建后在列表中选择。"))
         return
       }
       setExpanded(previous => new Set([...previous, ROOT, ...ancestors]))
@@ -199,44 +202,44 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
       <header className="move-destination-header">
         <span className="move-destination-icon"><FolderInput size={20} aria-hidden="true" /></span>
         <div className="move-destination-heading">
-          <h2 id={titleId}>移动到</h2>
+          <h2 id={titleId}>{t("移动到")}</h2>
           <p title={entry.name}>{entry.name}</p>
         </div>
-        <Button variant="ghost" type="button" className="move-close-button" aria-label="关闭" disabled={pending !== null} onClick={onClose}><X size={17} /></Button>
+        <Button variant="ghost" type="button" className="move-close-button" aria-label={t("关闭")} disabled={pending !== null} onClick={onClose}><X size={17} /></Button>
       </header>
       <div className="move-destination-body">
         <div className="move-destination-toolbar">
-          <h3>选择目标文件夹</h3>
+          <h3>{t("选择目标文件夹")}</h3>
           <Button ref={newFolderButton} variant="vault" type="button" className="move-new-folder" disabled={treeLocked} onClick={beginCreate}>
             <FolderPlus size={15} aria-hidden="true" />
-            <span>新建文件夹</span>
+            <span>{t("新建文件夹")}</span>
           </Button>
         </div>
-        <ul className="move-tree" aria-label={rootLabel + '目录'}>{renderFolder(ROOT, rootLabel + '根目录')}</ul>
+        <ul className="move-tree" aria-label={t("{0}目录", rootLabel)}>{renderFolder(ROOT, t("{0}根目录", rootLabel))}</ul>
         <div className="move-destination-path" aria-live="polite">
-          <span>目标位置</span>
-          {targetPath ? <strong title={targetPath}>{targetPath}</strong> : <small>尚未选择</small>}
+          <span>{t("目标位置")}</span>
+          {targetPath ? <strong title={targetPath}>{targetPath}</strong> : <small>{t("尚未选择")}</small>}
         </div>
         {creatingUnder !== null && <form className="move-create-folder" onSubmit={createFolder}>
-          <p>新建位置：<strong>{pathFor(creatingUnder)}</strong></p>
-          <label htmlFor={newFolderNameId}>文件夹名称</label>
+          <p>{t("新建位置：")}<strong>{pathFor(creatingUnder)}</strong></p>
+          <label htmlFor={newFolderNameId}>{t("文件夹名称")}</label>
           <div className="move-create-controls">
-            <Input id={newFolderNameId} autoFocus placeholder="例如：工作资料" value={folderName} required
+            <Input id={newFolderNameId} autoFocus placeholder={t("例如：工作资料")} value={folderName} required
               disabled={pending !== null} aria-invalid={Boolean(createError)}
               aria-describedby={createError ? newFolderErrorId : undefined}
               onChange={event => { setFolderName(event.target.value); setAttempted(null) }} />
-            <Button variant="ghost" type="button" disabled={pending !== null} onClick={cancelCreate}>取消新建</Button>
+            <Button variant="ghost" type="button" disabled={pending !== null} onClick={cancelCreate}>{t("取消新建")}</Button>
             <Button variant="vault" type="submit" disabled={pending !== null || !folderName.trim()}>
-              {pending === 'create' ? '正在创建…' : '创建'}
+              {pending === 'create' ? t("正在创建…") : t("创建")}
             </Button>
           </div>
-          {createError && <p className="move-destination-error" id={newFolderErrorId} role="alert">{createError}</p>}
+          {createError && <p className="move-destination-error" id={newFolderErrorId} role="alert">{message(createError)}</p>}
         </form>}
-        {attempted === 'move' && !pending && error && <p className="move-destination-error" role="alert">{error}</p>}
+        {attempted === 'move' && !pending && error && <p className="move-destination-error" role="alert">{message(error)}</p>}
       </div>
       <footer className="move-destination-footer">
-        <Button variant="ghost" type="button" disabled={pending !== null} onClick={onClose}>取消</Button>
-        <Button type="button" className="primary" disabled={!canMove} onClick={submit}>{pending === 'move' ? '正在移动…' : '移动到这里'}</Button>
+        <Button variant="ghost" type="button" disabled={pending !== null} onClick={onClose}>{t("取消")}</Button>
+        <Button type="button" className="primary" disabled={!canMove} onClick={submit}>{pending === 'move' ? t("正在移动…") : t("移动到这里")}</Button>
       </footer>
     </dialog>
   )
