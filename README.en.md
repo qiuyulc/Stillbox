@@ -8,6 +8,12 @@ A local file vault for Mac. Encrypt photos, videos, and other files, then previe
 
 > **Tested on:** One MacBook Pro (Apple M3 Pro, macOS 15.3.1) passed local builds and automated tests. Other hardware and platforms have not been verified.
 
+## When to use Stillbox
+
+- **Lock a few files separately.** Keep ID scans, contracts, photos, or videos out of everyday folders and unlock the vault when you need them.
+- **Preview without exporting.** Open supported images, plain text, and videos in the vault without creating an unencrypted copy on disk.
+- **Keep an offline backup.** Save an encrypted backup to a separate drive, then restore it as a new vault if needed.
+
 ## Quick start
 
 If you have an **Apple silicon (arm64) DMG** that matches the source, open it and drag Stillbox into Applications. Otherwise, [run from source](#run-from-source). Local test builds may not be notarized by Apple.
@@ -22,6 +28,14 @@ If you have an **Apple silicon (arm64) DMG** that matches the source, open it an
 - **Keep files apart.** Create and switch between vaults. Within a vault, the **Private Folder** stays out of the regular file list and search and asks for the current vault password again. It is not a separate layer of encryption.
 - **Lock.** Lock manually or choose how long the window can be unfocused before it locks.
 - **Originals.** Imports keep originals by default. You can send them to the system Trash after Stillbox verifies and saves the encrypted copy. This is not secure erasure. Unencrypted originals, trashed files, and restored copies aren't protected by the vault.
+
+## How encryption works and what it protects
+
+Stillbox uses **envelope encryption**. Each vault generates a random **256-bit data key** and uses **XChaCha20-Poly1305** to encrypt file contents and the index that includes filenames. Large files are encrypted in chunks, and each chunk is authenticated when decrypted. See the [storage implementation](src-tauri/src/vault_storage.rs).
+
+The password and **12-word recovery phrase** each use a separate random salt and **Argon2id** to derive a key that encrypts the same vault data key. The vault stores the encrypted data key, not a plaintext password or recovery phrase. Changing the password does not re-encrypt the files. See the [key management implementation](src-tauri/src/vault_auth.rs).
+
+**Only the encrypted copies in the vault are protected.** Plaintext left in ordinary folders, the Trash, or export locations is not protected. The Private Folder is not a second layer of encryption. Stillbox is not full-disk encryption and is not designed to protect files on a device already compromised by malware. This describes the implementation; it is not an independent security audit.
 
 ## Backup and recovery
 

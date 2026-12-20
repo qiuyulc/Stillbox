@@ -2,6 +2,7 @@ import { useI18n } from '../lib/i18n'
 import { Archive, ChevronRight, FolderLock, KeyRound, RefreshCw } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { VaultShortcutSettings } from '../components/vault/VaultShortcutSettings'
+import { AppAbout } from '../components/AppAbout'
 import { FocusLockSetting } from '../components/FocusLockSetting'
 import { ThemePicker } from '../components/ThemePicker'
 import { LanguageSelector } from '../components/LanguageSelector'
@@ -68,6 +69,7 @@ export function VaultSettingsPage({ repository, privateView, preferences,
             </Button>}
           </div>
         </section>
+        <AppAbout />
       </div>
     </div>
   </main>

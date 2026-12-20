@@ -20,6 +20,7 @@ use vault_state::Backend;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .manage(Arc::new(Mutex::new(Backend::new())))
         .manage(focus_lock::FocusLock::default())
         .setup(|app| {

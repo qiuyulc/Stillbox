@@ -1,5 +1,12 @@
 // The Chinese source text is the fallback. Runtime fields use numbered placeholders.
 const entries = `
+关于|About
+版本 {0}|Version {0}
+版本不可用|Version unavailable
+查看发布记录|View Release History
+在浏览器打开 GitHub 发布页|Open GitHub Releases in your browser
+无法打开发布页，请在浏览器访问：|Could not open GitHub Releases. Open this address in your browser:
+
 管理仓库：{0}|Manage vault: {0}
 将仓库移到废纸篓|Move Vault to Trash
 整个仓库及其中的加密文件都会移到废纸篓。备份不会动。|The entire vault and its encrypted files will go to the Trash. Backups are not affected.

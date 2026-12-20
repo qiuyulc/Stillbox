@@ -201,6 +201,12 @@
 .vault-settings-page .settings-entry small{margin-top:2px;color:var(--muted);font-size:11px;white-space:normal}
 .vault-settings-page .settings-entry>svg{color:var(--icon-muted)}
 
+/* App metadata is global, not part of the current vault. */
+.settings-about-version{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--soft)
+}
+.settings-about-version span{color:var(--muted);font-variant-numeric:tabular-nums}
+
 /* The sign-in dialog keeps its centered layout and quieter desktop proportions. */
 .onboard-login-frame>.onboard-login-content{width:min(442px,calc(100% - 44px))}
 .onboard-login-content>.logoLine{margin-bottom:15px}
