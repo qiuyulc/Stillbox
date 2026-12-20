@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useNavigate } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { useAppPreferences } from './hooks/useAppPreferences'
 import { RepositoryDialog } from './components/RepositoryDialog'
 import { errorMessage, vaultApi } from './lib/vault-api'
 import type { VaultState } from './lib/vault-api'
@@ -25,8 +26,10 @@ export default function App() {
   const pending = useRef(false)
   const revision = useRef(0)
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const preferences = useAppPreferences()
 
-  const runSessionAction = useCallback(async (action: () => Promise<VaultState>) => {
+  const runSessionAction = useCallback(async (action: () => Promise<VaultState>, propagateError = false) => {
     if (pending.current) return null
     pending.current = true
     revision.current++
@@ -37,6 +40,7 @@ export default function App() {
       setState(next)
       return next
     } catch (reason) {
+      if (propagateError) throw reason
       setError(errorMessage(reason))
       return null
     } finally {
@@ -67,14 +71,25 @@ export default function App() {
   // Routes describe the screen, never grant access. Only a fresh backend
   // snapshot with an unlocked session may mount the workspace.
   const screen = state.screen === 'vault' && !state.unlocked ? 'login' : state.screen
-  const redirect = <Navigate to={pageFor[screen]} replace />
+  const workspacePath = state.private_view ? '/vault/private' : '/vault'
+  const redirect = <Navigate to={screen === 'vault' ? workspacePath : pageFor[screen]} replace />
   const message = error || state.error
   const workspaceRevision = revision.current
   const acceptWorkspaceState = (next: VaultState) => {
     if (workspaceRevision !== revision.current) return
     setState(previous => previous?.screen === 'vault' && previous.unlocked &&
-      next.screen === 'vault' && next.unlocked && previous.repository === next.repository ? next : previous)
+      next.screen === 'vault' && next.unlocked && previous.repository === next.repository && previous.private_view === next.private_view ? next : previous)
   }
+
+  const workspace = screen === 'vault' ? (
+    <VaultPage key={state.repository + workspacePath} state={error ? { ...state, error } : state} onState={acceptWorkspaceState}
+      preferences={preferences} sessionBusy={busy || repositoryPicker} onChoose={() => setRepositoryPicker(true)} onLock={() => { void runSessionAction(vaultApi.lock) }}
+      onSetPrivate={async (value, password) => {
+        const changed = await runSessionAction(() => vaultApi.setPrivateView(value, state.repository, password), value)
+        if (changed) navigate(changed.private_view ? '/vault/private' : '/vault', { replace: true })
+        return Boolean(changed)
+      }} />
+  ) : redirect
 
   return <>
     <Routes>
@@ -101,15 +116,13 @@ export default function App() {
         <RecoveryBackupPage phrase={state.recovery_code ?? ''} error={message} busy={busy}
           onDone={() => { void runSessionAction(vaultApi.finishSetup) }} />
       ) : redirect} />
-      <Route path="/vault" element={screen === 'vault' ? (
-        <VaultPage key={state.repository} state={error ? { ...state, error } : state} onState={acceptWorkspaceState}
-          onChoose={() => setRepositoryPicker(true)} onLock={() => { void runSessionAction(vaultApi.lock) }} />
-      ) : redirect} />
+      <Route path="/vault/*" element={pathname === workspacePath || pathname === '/vault/settings' ? workspace : redirect} />
       <Route path="*" element={redirect} />
     </Routes>
     {repositoryPicker && screen !== 'recovery' && <RepositoryDialog current={state.repository}
       onClose={() => setRepositoryPicker(false)} listRecent={vaultApi.listRecentRepositories}
-      scan={vaultApi.findRepositories} choose={() => changeRepository(vaultApi.chooseRepository)}
+      scan={vaultApi.findRepositories} choose={path => changeRepository(() => vaultApi.chooseRepository(path))}
+      forget={vaultApi.forgetRecentRepository}
       open={path => changeRepository(() => vaultApi.openRepository(path))} />}
   </>
 }

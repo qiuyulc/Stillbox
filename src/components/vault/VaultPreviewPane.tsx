@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FileText, Folder, Info, LockKeyhole, X } from 'lucide-react'
+import { FileText, Folder, FolderLock, FolderOutput, Info, LockKeyhole, X } from 'lucide-react'
 import type { PreviewState } from '../../hooks/useVaultWorkspace'
 import { formatFileSize } from '../../lib/format-file-size'
 import { vaultApi } from '../../lib/vault-api'
@@ -30,7 +30,7 @@ function ImagePreview({ src, name }: { src: string; name: string }) {
     : <img src={src} alt={name} onError={() => setFailed(true)} />
 }
 
-export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview, openFolder, restore, remove }: {
+export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview, openFolder, restore, remove, privateView, busy, changePrivacy }: {
   entry: Entry
   preview: PreviewState
   close: () => void
@@ -39,6 +39,9 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
   openFolder: () => void
   restore: () => void
   remove: () => void
+  privateView: boolean
+  busy: boolean
+  changePrivacy: () => void
 }) {
   const isInfo = preview.kind === 'info'
   return <section className="card viewer vault-work-pane" aria-label={isInfo ? '文件信息' : '内存预览'}
@@ -65,7 +68,14 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
         </dl>
         <div className="entry-actions">
           {entry.is_dir ? <Button variant="vault" onClick={openFolder}>打开文件夹</Button>
-            : <><Button variant="vault" className="primary" onClick={openPreview}>预览</Button><Button variant="vault" onClick={restore}>恢复到明文位置</Button></>}
+            : <>
+              <Button variant="vault" className="primary" onClick={openPreview}>预览</Button>
+              <Button variant="vault" onClick={restore}>恢复到明文位置</Button>
+              <Button variant="vault" className="entry-privacy-action" disabled={busy} onClick={changePrivacy}>
+                {privateView ? <FolderOutput size={15} aria-hidden="true" /> : <FolderLock size={15} aria-hidden="true" />}
+                {privateView ? '移回全部文件' : '加入私密目录'}
+              </Button>
+            </>}
           <Button variant="vault" className="danger" onClick={remove}>删除</Button>
         </div>
       </div> : preview.kind === 'loading' ? <div className="preview-message" role="status">正在加载预览…</div>

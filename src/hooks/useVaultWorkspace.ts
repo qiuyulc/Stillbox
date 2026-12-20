@@ -9,7 +9,7 @@ export type PreviewState =
 
 export type FileMenu = { entry: Entry; x: number; y: number }
 export type ImportKind = 'files' | 'folder'
-type ImportPlan = { paths: string[]; parent: FolderId; target: string; repository: string }
+type ImportPlan = { paths: string[]; parent: FolderId; target: string; repository: string; privateView: boolean }
 
 export function useVaultWorkspace(state: VaultState, onState: (value: VaultState) => void) {
   const [parent, setParent] = useState<FolderId>(null)
@@ -53,8 +53,8 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
       visited.add(folder.id)
       path.push({ id: folder.id, label: folder.name })
     }
-    return [{ id: null, label: '全部文件' }, ...path.reverse()]
-  }, [state.entries, parent])
+    return [{ id: null, label: state.private_view ? '私密目录' : '全部文件' }, ...path.reverse()]
+  }, [state.entries, state.private_view, parent])
 
   function closePreview() {
     previewRequest.current++
@@ -118,7 +118,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
       const paths = Array.isArray(result) ? result : result ? [result] : []
       if (!paths.length || !alive.current) return
       const target = current?.is_dir ? current : state.entries.find(entry => entry.id === parent && entry.is_dir)
-      setPlan({ paths, parent: target?.id ?? null, target: target?.name ?? '全部文件', repository: state.repository })
+      setPlan({ paths, parent: target?.id ?? null, target: target?.name ?? (state.private_view ? '私密目录' : '全部文件'), repository: state.repository, privateView: state.private_view })
     } catch (reason) {
       if (alive.current) setError(errorMessage(reason))
     } finally {
@@ -129,7 +129,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   async function importPlan(moveOriginals: boolean) {
     if (!plan) return
     setError('')
-    const next = await vaultApi.import(plan.paths, plan.parent, moveOriginals, plan.repository)
+    const next = await vaultApi.import(plan.paths, plan.parent, moveOriginals, plan.repository, plan.privateView)
     if (alive.current) onState(next)
   }
 
@@ -148,17 +148,27 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     }
   }
 
-  async function remove(entry: Entry) {
-    if (!window.confirm('确定删除“' + entry.name + '”？此操作无法恢复。')) return
-    if (await run(() => vaultApi.delete(entry.id))) {
-      setSelected(null)
-      closePreview()
+  async function changeFilePrivacy(entry: Entry) {
+    if (await run(() => vaultApi.setFilePrivate(entry.id, !state.private_view, state.repository))) {
+      previewRequest.current++
+      setSelected(currentId => currentId === entry.id ? null : currentId)
+      setPreview(currentPreview => currentPreview?.id === entry.id ? null : currentPreview)
     }
+  }
+
+  async function remove(entry: Entry, expectedIds: string[]) {
+    setError('')
+    const next = await vaultApi.delete(entry.id, state.repository, expectedIds)
+    if (!alive.current) return
+    onState(next)
+    previewRequest.current++
+    setSelected(currentId => currentId && expectedIds.includes(currentId) ? null : currentId)
+    setPreview(currentPreview => currentPreview && expectedIds.includes(currentPreview.id) ? null : currentPreview)
   }
 
   return {
     parent, selected, current, visibleEntries, breadcrumbs, preview, search, setSearch, menu, setMenu, plan,
-    closePlan: () => setPlan(null), pickImport, importPlan, exportEntry, remove, select, navigateFolder,
+    closePlan: () => setPlan(null), pickImport, importPlan, exportEntry, remove, changeFilePrivacy, select, navigateFolder,
     showInfo, openPreview, closePreview, run, busy, error,
   }
 }

@@ -1,22 +1,23 @@
 import { Clock3, FolderOpen, HardDrive, Search, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from './ui/button'
-import type { RepositoryScan } from '../lib/vault-api'
-type Task = 'scan' | 'choose' | 'open'
+import type { RecentRepository, RepositoryScan } from '../lib/vault-api'
+type Task = 'scan' | 'choose' | 'open' | 'relocate' | 'forget'
 
-export function RepositoryDialog({ current, onClose, listRecent, scan, choose, open }: {
+export function RepositoryDialog({ current, onClose, listRecent, scan, choose, open, forget }: {
   current: string
   onClose: () => void
-  listRecent: () => Promise<string[]>
+  listRecent: () => Promise<RecentRepository[]>
   scan: () => Promise<RepositoryScan | null>
-  choose: () => Promise<boolean>
+  choose: (relocateFrom?: string) => Promise<boolean>
+  forget: (path: string) => Promise<RecentRepository[]>
   open: (path: string) => Promise<boolean>
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const task = useRef<Task | null>(null)
   const [busy, setBusy] = useState<Task | null>(null)
-  const [recent, setRecent] = useState<string[] | null>(null)
+  const [recent, setRecent] = useState<RecentRepository[] | null>(null)
   const [result, setResult] = useState<RepositoryScan | null>(null)
   const [error, setError] = useState('')
 
@@ -43,26 +44,43 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
       if (kind === 'scan') {
         const found = await scan()
         if (found) setResult(found)
-      } else if (kind === 'choose' ? await choose() : await open(path!)) onClose()
+      } else if (kind === 'forget') {
+        setRecent(await forget(path!))
+      } else if (kind === 'open' ? await open(path!) : await choose(path)) onClose()
     } catch (err) {
       setError(typeof err === 'string' ? err : '未能完成操作，请检查仓库是否可访问。')
+      if (kind === 'open') {
+        const updated = await listRecent().catch(() => null)
+        if (updated) setRecent(updated)
+      }
     } finally {
       task.current = null
       setBusy(null)
     }
   }
 
-  function row(path: string) {
+  function row(path: string, available = true) {
     const parts = path.split(/[\\/]/).filter(Boolean)
     const label = parts[parts.length - 1] ?? path
     const active = path === current
+    const location = <>
+      <HardDrive size={16} aria-hidden="true" />
+      <span className="repository-location"><strong>{label}</strong><small>{path}</small></span>
+    </>
     return <li key={path}>
-      <Button variant="vault" className="repository-choice" disabled={busy !== null} title={path}
-        onClick={() => { if (active) onClose(); else void perform('open', path) }}>
-        <HardDrive size={16} aria-hidden="true" />
-        <span className="repository-location"><strong>{label}</strong><small>{path}</small></span>
+      {available ? <Button variant="vault" className="repository-choice" disabled={busy !== null} title={path}
+        onClick={() => void perform('open', path)}>
+        {location}
         {active && <span className="repository-current">当前仓库</span>}
-      </Button>
+      </Button> : <>
+        <div className="repository-choice repository-unavailable" title={path}>
+          {location}<span className="repository-current">暂不可用</span>
+        </div>
+        <div className="repository-row-actions">
+          <Button variant="vault" aria-label={`重新定位：${label}`} disabled={busy !== null} onClick={() => void perform('relocate', path)}>重新定位</Button>
+          <Button variant="vault" aria-label={`从最近使用移除：${label}`} disabled={busy !== null} onClick={() => void perform('forget', path)}>从最近使用移除</Button>
+        </div>
+      </>}
     </li>
   }
 
@@ -82,14 +100,14 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
         </Button>
       </div>
       {busy && <p className="repository-status" role="status">
-        {busy === 'scan' ? '选择目录后，将只在该目录内查找…' : busy === 'open' ? '正在切换仓库…' : '请选择仓库所在目录…'}
+        {busy === 'scan' ? '选择目录后，将只在该目录内查找…' : busy === 'open' ? '正在切换仓库…' : busy === 'forget' ? '正在移除最近使用记录…' : '请选择仓库所在目录…'}
       </p>}
       {error && <p className="repository-error" role="alert">{error}</p>}
       {result && <section className="repository-section" aria-label="查找结果">
         <h3><Search size={15} aria-hidden="true" /> 查找结果 <span>{result.repositories.length}</span></h3>
         <p title={result.root} className="repository-root">{result.root}</p>
         {result.repositories.length
-          ? <ul className="repository-list">{result.repositories.map(row)}</ul>
+          ? <ul className="repository-list">{result.repositories.map(path => row(path))}</ul>
           : <p className="repository-empty">本次没有找到完整的 Stillbox 仓库。</p>}
         {(result.partial || result.inaccessible > 0) && <p className="repository-status">
           {result.partial && '已达到查找范围上限，可以选更小的目录继续。'}
@@ -98,7 +116,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
       </section>}
       <section className="repository-section" aria-label="最近使用">
         <h3><Clock3 size={15} aria-hidden="true" /> 最近使用</h3>
-        {recent?.length ? <ul className="repository-list">{recent.map(row)}</ul>
+        {recent?.length ? <ul className="repository-list">{recent.map(item => row(item.path, item.available))}</ul>
           : <p className="repository-empty">{recent ? '还没有最近使用的仓库。' : '正在读取…'}</p>}
       </section>
     </div>

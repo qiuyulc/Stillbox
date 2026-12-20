@@ -1,25 +1,36 @@
-import { ArrowRightLeft, FolderLock, KeyRound, LockKeyhole, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, FolderLock, LockKeyhole, Settings } from 'lucide-react'
+import { describeShortcut } from '../../lib/vault-shortcuts'
+import type { Shortcut } from '../../lib/vault-shortcuts'
 import { BrandHeader } from '../BrandHeader'
 import { RepositoryPath } from '../RepositoryPath'
 import { Button } from '../ui/button'
 
-export function VaultSidebar({ repository, choose, changePassword, resetRecovery, lock }: {
+export function VaultSidebar({ repository, privateView, openSettings, exitPrivate, choose, lock, lockShortcut, showingSettings, openWorkspace }: {
   repository: string
+  privateView: boolean
+  openSettings: () => void
+  exitPrivate: () => void
   choose: () => void
-  changePassword: () => void
-  resetRecovery: () => void
   lock: () => void
+  lockShortcut: Shortcut
+  showingSettings: boolean
+  openWorkspace: () => void
 }) {
+  const shortcut = describeShortcut(lockShortcut)
   return <aside>
     <BrandHeader />
-    <div className="nav active"><FolderLock size={15} /> 文件保险箱</div>
+    <Button variant="vault" className={`nav vault-nav-button${showingSettings ? '' : ' active'}`}
+      aria-current={showingSettings ? undefined : 'page'} onClick={openWorkspace}>
+      <FolderLock size={14} aria-hidden="true" /><span>{privateView ? '私密目录' : '文件保险箱'}</span>
+    </Button>
     <div className="sideBottom">
       <small>当前仓库</small>
       <RepositoryPath key={repository} path={repository} />
       <Button variant="vault" className="icon-label" onClick={choose}><ArrowRightLeft size={14} aria-hidden="true" />切换仓库</Button>
-      <Button variant="vault" className="icon-label" onClick={changePassword}><KeyRound size={14} aria-hidden="true" />修改密码</Button>
-      <Button variant="vault" className="icon-label" onClick={resetRecovery}><RefreshCw size={14} aria-hidden="true" />重置恢复助记词</Button>
-      <Button variant="vault" className="icon-label" onClick={lock}><LockKeyhole size={14} aria-hidden="true" />立即锁定</Button>
+      {privateView && <Button variant="vault" className="icon-label" onClick={exitPrivate}><ArrowLeft size={14} aria-hidden="true" />退出私密目录</Button>}
+      <Button variant="vault" className="icon-label" aria-current={showingSettings ? 'page' : undefined} onClick={openSettings}><Settings size={14} aria-hidden="true" />设置</Button>
+      <Button variant="vault" className="icon-label" onClick={lock} aria-keyshortcuts={shortcut.aria}
+        title={`立即锁定（${shortcut.label}）`}><LockKeyhole size={14} aria-hidden="true" />立即锁定</Button>
     </div>
   </aside>
 }

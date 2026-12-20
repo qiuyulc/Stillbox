@@ -1,6 +1,6 @@
 use super::{
     encrypt_file, has_repository_markers, is_alias, load_index, lock_metadata, same_volume,
-    save_index, VaultEntry, VaultIndex, CHUNK_SIZE, FILE_MAGIC,
+    save_index, VaultEntry, VaultIndex, CHUNK_SIZE, FILE_MAGIC, PRIVATE_PARENT,
 };
 use chacha20poly1305::{
     aead::{Aead, KeyInit},
@@ -75,10 +75,11 @@ fn import_transaction(
     commit: impl FnOnce(&VaultIndex) -> Result<(), String>,
 ) -> Result<(VaultIndex, Vec<Original>), String> {
     if let Some(parent) = &parent {
-        if !index
-            .entries
-            .iter()
-            .any(|entry| &entry.id == parent && entry.is_dir)
+        if parent != PRIVATE_PARENT
+            && !index
+                .entries
+                .iter()
+                .any(|entry| &entry.id == parent && entry.is_dir)
         {
             return Err("目标目录不存在，请重新选择".into());
         }

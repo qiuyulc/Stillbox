@@ -1,4 +1,7 @@
 import { ChevronRight, Eye, Folder, FolderOpen, Lock, LockKeyhole, SearchX } from 'lucide-react'
+import type { RefObject } from 'react'
+import { describeShortcut } from '../../lib/vault-shortcuts'
+import type { ShortcutBindings } from '../../lib/vault-shortcuts'
 import { formatFileSize } from '../../lib/format-file-size'
 import type { Entry, FolderId } from '../../lib/vault-api'
 import type { FileMenu } from '../../hooks/useVaultWorkspace'
@@ -6,11 +9,13 @@ import { Breadcrumb } from '../ui/breadcrumb'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 
-export function VaultFileList({ entries, selected, breadcrumbs, search, setSearch, select, navigate, openPreview, openMenu, newFolder, move, importFiles, busy }: {
+export function VaultFileList({ entries, selected, breadcrumbs, search, setSearch, searchInput, shortcuts, select, navigate, openPreview, openMenu, newFolder, move, importFiles, busy }: {
   entries: Entry[]
   selected: string | null
   breadcrumbs: { id: FolderId; label: string }[]
   search: string
+  searchInput: RefObject<HTMLInputElement | null>
+  shortcuts: ShortcutBindings
   setSearch: (search: string) => void
   select: (entry: Entry) => void
   navigate: (id: FolderId) => void
@@ -21,10 +26,14 @@ export function VaultFileList({ entries, selected, breadcrumbs, search, setSearc
   importFiles: () => void
   busy: boolean
 }) {
+  const searchShortcut = describeShortcut(shortcuts.search)
+  const folderShortcut = describeShortcut(shortcuts.newFolder)
   return <section className="card files vault-work-pane">
     <div className="bar">
-      <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索当前目录" aria-label="搜索当前目录" />
-      <Button variant="vault" onClick={newFolder}>新建文件夹</Button>
+      <Input ref={searchInput} value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索当前目录" aria-label="搜索当前目录" aria-keyshortcuts={searchShortcut.aria}
+        title={`搜索当前目录（${searchShortcut.label}）`} />
+      <Button variant="vault" onClick={newFolder} disabled={busy} aria-keyshortcuts={folderShortcut.aria}
+        title={`新建文件夹（${folderShortcut.label}）`}>新建文件夹</Button>
       {move && <Button variant="vault" onClick={move}>移动到…</Button>}
     </div>
     <Breadcrumb items={breadcrumbs} onNavigate={navigate} />

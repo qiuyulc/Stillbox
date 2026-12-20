@@ -8,16 +8,19 @@ use chrono::Local;
 use rand::{rngs::OsRng, RngCore};
 use rfd::{AsyncFileDialog, FileDialog};
 use serde::{Deserialize, Serialize};
-use std::{time::{Duration, Instant}, collections::HashMap, fs::{self, File, OpenOptions}, io::{self, BufReader, BufWriter, Read, Write, Seek, SeekFrom}, path::{Path, PathBuf}, sync::{Arc, Mutex}, net::{TcpListener, TcpStream}};
+use std::{time::{Duration, Instant}, collections::{HashMap, HashSet}, fs::{self, File, OpenOptions}, io::{self, BufReader, BufWriter, Read, Write, Seek, SeekFrom}, path::{Path, PathBuf}, sync::{Arc, Mutex}, net::{TcpListener, TcpStream}};
 use tauri::State;
 use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 
+mod app_preferences;
 mod file_operations;
 
 const CHUNK_SIZE: usize = 1024 * 1024;
 const FILE_MAGIC: &[u8; 8] = b"SVLT1\0\0\0";
 const INDEX_MAGIC: &[u8; 8] = b"SVIX1\0\0\0";
+// Virtual parent; it is not itself an entry and never appears in ordinary snapshots.
+const PRIVATE_PARENT: &str = "stillbox:private";
 
 fn fill_random(buffer: &mut [u8]) { let mut rng = OsRng; rng.fill_bytes(buffer); }
 
@@ -25,7 +28,13 @@ fn fill_random(buffer: &mut [u8]) { let mut rng = OsRng; rng.fill_bytes(buffer);
 struct AppConfig {
     repository: PathBuf,
     #[serde(default)]
-    recent_repositories: Vec<PathBuf>,
+    recent_repositories: Option<Vec<PathBuf>>,
+}
+
+#[derive(Debug, Serialize)]
+struct RecentRepository {
+    path: String,
+    available: bool,
 }
 
 #[derive(Serialize)]
@@ -45,24 +54,76 @@ const REPOSITORY_SCAN_TIME: Duration = Duration::from_secs(8);
 #[derive(Debug, Clone, Serialize, Deserialize)] struct VaultEntry { id: String, name: String, parent: Option<String>, is_dir: bool, size: u64, created_at: String, storage_name: Option<String> }
 #[derive(Debug, Clone, Serialize, Deserialize, Default)] struct VaultIndex { entries: Vec<VaultEntry> }
 
-struct Backend { repository: PathBuf, meta: Option<VaultMeta>, key: Option<Zeroizing<[u8; 32]>>, index: Option<VaultIndex>, status: String, error: String, recovery_code: Option<RecoveryPhrase>, video_chunks: HashMap<String, ChunkOffsets>, http_tokens: HashMap<String,String> }
+struct Backend { repository: PathBuf, meta: Option<VaultMeta>, key: Option<Zeroizing<[u8; 32]>>, index: Option<VaultIndex>, private_view: bool, status: String, error: String, recovery_code: Option<RecoveryPhrase>, video_chunks: HashMap<String, ChunkOffsets>, http_tokens: HashMap<String,String> }
 impl Backend {
     fn new() -> Self {
         let repository = load_config().map(|c| c.repository).unwrap_or_else(default_repository);
         let meta = read_meta(&repository).ok();
-        Self { repository, meta, key: None, index: None, status: String::new(), error: String::new(), recovery_code: None, video_chunks: HashMap::new(), http_tokens: HashMap::new() }
+        Self { repository, meta, key: None, index: None, private_view: false, status: String::new(), error: String::new(), recovery_code: None, video_chunks: HashMap::new(), http_tokens: HashMap::new() }
     }
     fn clear_messages(&mut self) { self.status.clear(); self.error.clear(); }
-    fn locked(&mut self) { if let Some(key) = self.key.as_mut() { key.zeroize(); } self.key = None; self.index = None; self.recovery_code = None; self.http_tokens.clear(); self.video_chunks.clear(); }
+    fn locked(&mut self) { if let Some(key) = self.key.as_mut() { key.zeroize(); } self.key = None; self.index = None; self.private_view = false; self.recovery_code = None; self.http_tokens.clear(); self.video_chunks.clear(); }
     fn snapshot(&self) -> UiState {
         let unlocked = self.key.is_some();
-        UiState { screen: if unlocked { "vault".into() } else if self.recovery_code.is_some() { "recovery".into() } else if self.meta.is_some() { "login".into() } else { "setup".into() }, repository: self.repository.display().to_string(), unlocked, entries: self.index.as_ref().map(|i| i.entries.clone()).unwrap_or_default(), recovery_code: self.recovery_code.as_ref().map(|phrase| phrase.0.to_string()), status: self.status.clone(), error: self.error.clone() }
+        let private_view = unlocked && self.private_view;
+        let entries = match self.index.as_ref().filter(|_| unlocked) {
+            Some(index) => {
+                let private = private_ids(index);
+                index.entries.iter().filter(|entry| private.contains(entry.id.as_str()) == private_view)
+                    .cloned().map(|mut entry| {
+                        if private_view && entry.parent.as_deref() == Some(PRIVATE_PARENT) {
+                            entry.parent = None;
+                        }
+                        entry
+                    }).collect()
+            }
+            None => Vec::new(),
+        };
+        UiState {
+            screen: if unlocked { "vault".into() } else if self.recovery_code.is_some() { "recovery".into() }
+                else if self.meta.is_some() { "login".into() } else { "setup".into() },
+            repository: self.repository.display().to_string(),
+            unlocked, private_view, entries,
+            recovery_code: self.recovery_code.as_ref().map(|phrase| phrase.0.to_string()),
+            status: self.status.clone(), error: self.error.clone(),
+        }
     }
+
+    fn switch_directory_view(&mut self, private: bool) -> Result<UiState, String> {
+        if self.key.is_none() || self.index.is_none() {
+            return Err("请先解锁保险箱".into());
+        }
+        if self.private_view != private {
+            self.http_tokens.clear();
+            self.video_chunks.clear();
+        }
+        self.private_view = private;
+        self.clear_messages();
+        self.status = if private { "已进入私密目录" } else { "已返回普通文件" }.into();
+        Ok(self.snapshot())
+    }
+
+    fn scoped_entry(&self, id: &str) -> Option<&VaultEntry> {
+        self.key.as_ref()?;
+        let index = self.index.as_ref()?;
+        if id == PRIVATE_PARENT { return None; }
+        let entry = index.entries.iter().find(|entry| entry.id == id)?;
+        (belongs_to_private(index, entry) == Some(self.private_view)).then_some(entry)
+    }
+
+    fn resolve_directory(&self, id: Option<String>) -> Result<Option<String>, String> {
+        if self.key.is_none() || self.index.is_none() { return Err("请先解锁保险箱".into()); }
+        match id {
+            None => Ok(self.private_view.then(|| PRIVATE_PARENT.to_string())),
+            Some(id) if self.scoped_entry(&id).is_some_and(|folder| folder.is_dir) => Ok(Some(id)),
+            Some(_) => Err("目标文件夹不在当前目录视图".into()),
+        }
+    }
+
     fn refresh_meta(&mut self) { self.meta = read_meta(&self.repository).ok(); }
-    fn save_index(&self) -> Result<(), String> { save_index(&self.repository, self.index.as_ref().ok_or_else(|| "索引尚未加载".to_string())?, self.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?) }
 }
 
-#[derive(Debug, Serialize)] struct UiState { screen: String, repository: String, unlocked: bool, entries: Vec<VaultEntry>, recovery_code: Option<String>, status: String, error: String }
+#[derive(Debug, Serialize)] struct UiState { screen: String, repository: String, unlocked: bool, private_view: bool, entries: Vec<VaultEntry>, recovery_code: Option<String>, status: String, error: String }
 // Kept only in memory and serialized to the requesting window once after rotation.
 struct RecoveryPhrase(Zeroizing<String>);
 impl Serialize for RecoveryPhrase {
@@ -79,24 +140,25 @@ impl Serialize for RecoveryPhrase {
 #[tauri::command] fn get_state(state: State<'_, Arc<Mutex<Backend>>>) -> UiState { state.lock().unwrap().snapshot() }
 
 #[tauri::command]
-async fn choose_repository(state: State<'_, Arc<Mutex<Backend>>>) -> Result<Option<UiState>, String> {
-    let Some(directory) = AsyncFileDialog::new().set_title("选择保险箱仓库目录").pick_folder().await else {
+async fn choose_repository(relocate_from: Option<PathBuf>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<Option<UiState>, String> {
+    let title = if relocate_from.is_some() { "重新定位已有仓库" } else { "选择保险箱仓库目录" };
+    let Some(directory) = AsyncFileDialog::new().set_title(title).pick_folder().await else {
         return Ok(None);
     };
     let path = directory.path().to_path_buf();
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || switch_repository(&state, path, false).map(Some))
+    tauri::async_runtime::spawn_blocking(move || switch_repository(&state, path, relocate_from.is_some(), relocate_from.as_deref()).map(Some))
         .await.map_err(|_| "无法切换仓库".to_string())?
 }
 
 #[tauri::command]
 async fn open_existing_repository(path: PathBuf, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || switch_repository(&state, path, true))
+    tauri::async_runtime::spawn_blocking(move || switch_repository(&state, path, true, None))
         .await.map_err(|_| "无法切换仓库".to_string())?
 }
 
-fn switch_repository(state: &Arc<Mutex<Backend>>, path: PathBuf, existing_only: bool) -> Result<UiState, String> {
+fn switch_repository(state: &Arc<Mutex<Backend>>, path: PathBuf, existing_only: bool, relocate_from: Option<&Path>) -> Result<UiState, String> {
     let path = fs::canonicalize(path).map_err(|_| "仓库目录不可用，请确认磁盘已连接".to_string())?;
     if !path.is_dir() { return Err("请选择一个仓库目录".into()); }
     let markers = has_repository_markers(&path);
@@ -110,6 +172,9 @@ fn switch_repository(state: &Arc<Mutex<Backend>>, path: PathBuf, existing_only: 
     };
     let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
     let same = app.repository == path || fs::canonicalize(&app.repository).ok().as_ref() == Some(&path);
+    if let Some(previous) = relocate_from {
+        update_repository_config(&config_path(), &path, true, Some(previous))?;
+    }
     if same && app.key.is_some() { return Ok(app.snapshot()); }
     app.locked();
     app.clear_messages();
@@ -117,25 +182,35 @@ fn switch_repository(state: &Arc<Mutex<Backend>>, path: PathBuf, existing_only: 
     app.meta = meta;
     app.status = "已切换仓库".into();
     // Location choices are stored locally; only initialized repositories enter recents.
-    persist_config(&app.repository, app.meta.is_some());
+    if relocate_from.is_none() { persist_config(&app.repository, app.meta.is_some()); }
     Ok(app.snapshot())
 }
 
 #[tauri::command]
-async fn list_recent_repositories() -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(read_recent_repositories)
+async fn list_recent_repositories() -> Result<Vec<RecentRepository>, String> {
+    tauri::async_runtime::spawn_blocking(|| read_recent_repositories(&config_path()))
         .await.map_err(|_| "无法读取最近使用的仓库".to_string())
 }
 
-fn read_recent_repositories() -> Vec<String> {
-    let Some(config) = load_config() else { return Vec::new(); };
-    let mut paths = config.recent_repositories;
-    // Backfill the single path from older installations, without walking its tree.
-    if paths.is_empty() && has_repository_markers(&config.repository) {
-        remember_repository(&mut paths, &config.repository);
-    }
-    paths.iter().filter_map(|path| path.to_str().map(str::to_owned))
-        .take(RECENT_REPOSITORY_LIMIT).collect()
+fn read_recent_repositories(path: &Path) -> Vec<RecentRepository> {
+    let Some(config) = load_config_at(path) else { return Vec::new(); };
+    config.recent_paths().iter().filter_map(|path| path.to_str().map(|value| RecentRepository {
+        path: value.to_owned(),
+        available: has_repository_markers(path),
+    })).take(RECENT_REPOSITORY_LIMIT).collect()
+}
+
+#[tauri::command]
+async fn forget_recent_repository(path: PathBuf, state: State<'_, Arc<Mutex<Backend>>>) -> Result<Vec<RecentRepository>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let config_file = config_path();
+        {
+            let app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+            update_repository_config(&config_file, &app.repository, false, Some(&path))?;
+        }
+        Ok(read_recent_repositories(&config_file))
+    }).await.map_err(|_| "无法移除最近使用记录".to_string())?
 }
 
 #[tauri::command]
@@ -250,7 +325,7 @@ async fn initialize_vault(input: PasswordInput, state: State<'_, Arc<Mutex<Backe
 #[tauri::command]
 fn finish_setup(state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
     let mut app = state.lock().unwrap(); let code = app.recovery_code.as_ref().ok_or_else(|| "恢复码已失效，请重新创建保险箱".to_string())?; let meta = read_meta(&app.repository)?;
-    let dek = open_dek(code.0.as_str(), &meta, true)?; let index = load_index(&app.repository, &dek)?; app.meta = Some(meta); app.key = Some(dek); app.index = Some(index); app.recovery_code = None; app.status = "保险箱已解锁".into(); Ok(app.snapshot())
+    let dek = open_dek(code.0.as_str(), &meta, true)?; let index = load_index(&app.repository, &dek)?; app.locked(); app.meta = Some(meta); app.key = Some(dek); app.index = Some(index); app.recovery_code = None; app.status = "保险箱已解锁".into(); Ok(app.snapshot())
 }
 
 #[tauri::command]
@@ -258,7 +333,7 @@ async fn unlock(input: String, state: State<'_, Arc<Mutex<Backend>>>) -> Result<
     eprintln!("unlock command received, password length: {}", input.chars().count());
     let mut app = state.lock().unwrap(); app.clear_messages(); let meta = read_meta(&app.repository).map_err(|_| "无法读取当前仓库元数据".to_string())?;
     let dek = open_dek(&input, &meta, false).map_err(|e| format!("解锁失败：{e}"))?; let index = load_index(&app.repository, &dek).map_err(|e| format!("解锁失败：{e}"))?;
-    app.meta = Some(meta); app.key = Some(dek); app.index = Some(index); persist_config(&app.repository, true); app.status = "已安全解锁。文件内容只在需要时解密到内存。".into(); Ok(app.snapshot())
+    app.locked(); app.meta = Some(meta); app.key = Some(dek); app.index = Some(index); persist_config(&app.repository, true); app.status = "已安全解锁。文件内容只在需要时解密到内存。".into(); Ok(app.snapshot())
 }
 
 #[tauri::command]
@@ -343,6 +418,35 @@ fn rotate_recovery(app: &mut Backend) -> Result<RecoveryPhrase, String> {
 fn lock(state: State<'_, Arc<Mutex<Backend>>>) -> UiState { let mut app = state.lock().unwrap(); app.locked(); app.clear_messages(); app.status = "保险箱已锁定，内存中的密钥和预览已清除".into(); app.refresh_meta(); app.snapshot() }
 
 #[tauri::command]
+async fn set_private_view(private: bool, password: Option<String>, expected_repository: PathBuf,
+    state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
+    let state = state.inner().clone();
+    let password = password.map(Zeroizing::new);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        if app.repository != expected_repository { return Err("仓库已切换，请重新操作".into()); }
+        apply_private_view(&mut app, private, password.as_ref().map(|value| value.as_str()))
+    }).await.map_err(|_| "无法切换目录视图".to_string())?
+}
+
+fn apply_private_view(app: &mut Backend, private: bool, password: Option<&str>) -> Result<UiState, String> {
+    if !private { return app.switch_directory_view(false); }
+    let active_dek = app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?;
+    let password = password.filter(|value| !value.is_empty())
+        .ok_or_else(|| "请输入当前仓库的登录密码".to_string())?;
+    let _guard = lock_metadata(&app.repository)?;
+    // Verify against the committed password envelope, not an older in-memory snapshot.
+    let meta = read_meta(&app.repository)?;
+    let verified = open_dek(password, &meta, false).map_err(|_| "登录密码不正确，请重试".to_string())?;
+    if *verified.as_ref() != *active_dek.as_ref() {
+        return Err("仓库已发生变化，请锁定后重新解锁".into());
+    }
+    drop(verified);
+    app.meta = Some(meta);
+    app.switch_directory_view(true)
+}
+
+#[tauri::command]
 fn pick_files() -> Vec<String> { FileDialog::new().set_title("选择要锁入的文件").pick_files().unwrap_or_default().into_iter().map(|p| p.display().to_string()).collect() }
 #[tauri::command]
 fn pick_folder() -> Option<String> { FileDialog::new().set_title("选择要锁入的文件夹").pick_folder().map(|p| p.display().to_string()) }
@@ -352,13 +456,17 @@ fn pick_export_file(name: String) -> Option<String> { FileDialog::new().set_titl
 fn pick_export_folder() -> Option<String> { FileDialog::new().set_title("选择恢复目录").pick_folder().map(|p| p.display().to_string()) }
 
 #[tauri::command]
-async fn import_paths(paths: Vec<String>, parent: Option<String>, move_originals: Option<bool>, expected_repository: Option<PathBuf>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
+async fn import_paths(paths: Vec<String>, parent: Option<String>, move_originals: Option<bool>, expected_repository: Option<PathBuf>, expected_private_view: Option<bool>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
         if expected_repository.as_ref().is_some_and(|path| path != &app.repository) {
             return Err("当前仓库已切换，请重新选择要锁入的项目".into());
         }
+        if expected_private_view.is_some_and(|view| view != app.private_view) {
+            return Err("当前目录视图已切换，请重新选择要锁入的项目".into());
+        }
+        let parent = app.resolve_directory(parent)?;
         let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?;
         if paths.is_empty() { return Ok(app.snapshot()); }
         let move_originals = move_originals.unwrap_or(false);
@@ -381,30 +489,69 @@ async fn import_paths(paths: Vec<String>, parent: Option<String>, move_originals
 
 #[tauri::command]
 fn create_folder(name: String, parent: Option<String>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
-    let mut app = state.lock().unwrap(); app.clear_messages(); let clean = name.trim(); if clean.is_empty() { return Err("请输入文件夹名称".into()); } let mut index = app.index.clone().ok_or_else(|| "索引尚未加载".to_string())?;
+    let mut app = state.lock().unwrap(); let parent = app.resolve_directory(parent)?; app.clear_messages(); let clean = name.trim(); if clean.is_empty() { return Err("请输入文件夹名称".into()); } let mut index = app.index.clone().ok_or_else(|| "索引尚未加载".to_string())?;
     if index.entries.iter().any(|e| e.parent == parent && e.name == clean) { return Err("当前目录已有同名项目".into()); }
-    index.entries.push(VaultEntry { id: Uuid::new_v4().to_string(), name: clean.to_string(), parent, is_dir: true, size: 0, created_at: Local::now().to_rfc3339(), storage_name: None }); app.index = Some(index); app.save_index()?; app.status = "文件夹已创建".into(); Ok(app.snapshot())
+    index.entries.push(VaultEntry { id: Uuid::new_v4().to_string(), name: clean.to_string(), parent, is_dir: true, size: 0, created_at: Local::now().to_rfc3339(), storage_name: None });
+    save_index(&app.repository, &index, app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?)?;
+    app.index = Some(index); app.status = "文件夹已创建".into(); Ok(app.snapshot())
 }
 
 #[tauri::command]
 fn move_entry(id: String, target_parent: Option<String>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
     let mut app = state.lock().unwrap(); app.clear_messages();
     let mut index = app.index.clone().ok_or_else(|| "索引尚未加载".to_string())?;
-    let source = index.entries.iter().find(|e| e.id == id).cloned().ok_or_else(|| "项目不存在".to_string())?;
-    if target_parent.as_deref() == Some(id.as_str()) { return Err("不能移动到自身".into()); }
+    let source = app.scoped_entry(&id).ok_or_else(|| "项目不存在".to_string())?.clone();
+    let target_parent = app.resolve_directory(target_parent)?;
     if let Some(ref parent) = target_parent {
-        let folder = index.entries.iter().find(|e| e.id == *parent).ok_or_else(|| "目标文件夹不存在".to_string())?;
-        if !folder.is_dir { return Err("目标必须是文件夹".into()); }
         if collect_descendant_ids(&index, &source.id).contains(parent) { return Err("不能移动到自身或其子文件夹".into()); }
     }
     if index.entries.iter().any(|e| e.id != id && e.parent == target_parent && e.name == source.name) { return Err("目标文件夹已有同名项目".into()); }
     if let Some(item) = index.entries.iter_mut().find(|e| e.id == id) { item.parent = target_parent; }
-    app.index = Some(index); app.save_index()?; app.status = "项目已移动".into(); Ok(app.snapshot())
+    save_index(&app.repository, &index, app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?)?;
+    app.index = Some(index); app.status = "项目已移动".into(); Ok(app.snapshot())
+}
+
+#[tauri::command]
+async fn set_file_private(id: String, private: bool, expected_repository: PathBuf,
+    state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        if app.repository != expected_repository {
+            return Err("当前仓库已切换，请重新选择文件".into());
+        }
+        change_file_visibility(&mut app, &id, private)
+    }).await.map_err(|_| "无法移动文件".to_string())?
+}
+
+fn change_file_visibility(app: &mut Backend, id: &str, private: bool) -> Result<UiState, String> {
+    let key = app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?;
+    if app.private_view == private || id == PRIVATE_PARENT {
+        return Err("请从文件当前所在的目录视图操作".into());
+    }
+    let _guard = lock_metadata(&app.repository)?;
+    let mut index = load_index(&app.repository, key)?;
+    let position = index.entries.iter().position(|entry|
+        entry.id == id && !entry.is_dir && belongs_to_private(&index, entry) == Some(app.private_view))
+        .ok_or_else(|| "当前目录里找不到这个文件".to_string())?;
+    let target_parent = private.then(|| PRIVATE_PARENT.to_string());
+    if index.entries.iter().any(|entry| entry.parent == target_parent && entry.name == index.entries[position].name) {
+        let target = if private { "私密目录" } else { "全部文件" };
+        return Err(format!("{target}已有同名项目，未移动文件"));
+    }
+    index.entries[position].parent = target_parent;
+    save_index(&app.repository, &index, key)?;
+    app.index = Some(index);
+    app.http_tokens.retain(|_, entry_id| entry_id != id);
+    app.video_chunks.remove(id);
+    app.clear_messages();
+    app.status = if private { "文件已加入私密目录" } else { "文件已移回全部文件" }.into();
+    Ok(app.snapshot())
 }
 
 #[tauri::command]
 fn preview(id: String, state: State<'_, Arc<Mutex<Backend>>>) -> Result<PreviewResult, String> {
-    let app = state.lock().unwrap(); let entry = app.index.as_ref().and_then(|i| i.entries.iter().find(|e| e.id == id)).cloned().ok_or_else(|| "项目不存在".to_string())?; if entry.is_dir { return Ok(PreviewResult { kind: "folder".into(), content: String::new(), name: entry.name }); }
+    let app = state.lock().unwrap(); let entry = app.scoped_entry(&id).cloned().ok_or_else(|| "项目不存在".to_string())?; if entry.is_dir { return Ok(PreviewResult { kind: "folder".into(), content: String::new(), name: entry.name }); }
     if is_video_name(&entry.name) { return Ok(PreviewResult { kind: "video".into(), content: "".into(), name: entry.name }); }
     let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?; let storage = entry.storage_name.as_ref().ok_or_else(|| "存储映射缺失".to_string())?; let bytes = decrypt_file_to_memory(&app.repository.join("data").join(storage), key, 16 * 1024 * 1024)?;
     if is_text_name(&entry.name) { Ok(PreviewResult { kind: "text".into(), content: String::from_utf8_lossy(&bytes).to_string(), name: entry.name }) } else if is_image_name(&entry.name) { let mime = if entry.name.to_ascii_lowercase().ends_with("png") { "image/png" } else if entry.name.to_ascii_lowercase().ends_with("webp") { "image/webp" } else if entry.name.to_ascii_lowercase().ends_with("avif") { "image/avif" } else { "image/jpeg" }; Ok(PreviewResult { kind: "image".into(), content: format!("data:{mime};base64,{}", BASE64.encode(bytes)), name: entry.name }) } else { Ok(PreviewResult { kind: "message".into(), content: format!("此文件类型暂不提供预览（{}）", format_size(entry.size)), name: entry.name }) }
@@ -417,7 +564,7 @@ async fn export_entry(id: String, target: PathBuf, state: State<'_, Arc<Mutex<Ba
         let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
         let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?;
         let index = app.index.as_ref().ok_or_else(|| "索引尚未加载".to_string())?;
-        let entry = index.entries.iter().find(|entry| entry.id == id).ok_or_else(|| "项目不存在".to_string())?;
+        let entry = app.scoped_entry(&id).ok_or_else(|| "项目不存在".to_string())?;
         file_operations::restore(&app.repository, index, entry, &target, key)?;
         app.clear_messages();
         app.status = "已恢复到明文位置，请注意目标目录的访问权限".into();
@@ -426,9 +573,79 @@ async fn export_entry(id: String, target: PathBuf, state: State<'_, Arc<Mutex<Ba
 }
 
 #[tauri::command]
-fn delete_entry(id: String, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
-    let mut app = state.lock().unwrap(); app.clear_messages(); let mut index = app.index.clone().ok_or_else(|| "索引尚未加载".to_string())?; let entry = index.entries.iter().find(|e| e.id == id).cloned().ok_or_else(|| "项目不存在".to_string())?; let ids = collect_descendant_ids(&index, &entry.id);
-    for remove_id in ids.iter().rev() { if let Some(item) = index.entries.iter().find(|e| &e.id == remove_id) { if let Some(storage) = &item.storage_name { let _ = secure_delete_file(&app.repository.join("data").join(storage)); } } } index.entries.retain(|e| !ids.contains(&e.id)); app.index = Some(index); app.save_index()?; app.status = "已删除选中项目及其内容".into(); Ok(app.snapshot())
+async fn delete_entry(id: String, expected_repository: PathBuf, expected_ids: Vec<String>,
+    state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        if app.repository != expected_repository {
+            return Err("当前仓库已切换，请重新选择要删除的项目".into());
+        }
+        delete_confirmed_entry(&mut app, &id, &expected_ids, save_index)
+    }).await.map_err(|_| "未能确认删除结果，请重新查看文件列表".to_string())?
+}
+
+fn delete_confirmed_entry(app: &mut Backend, id: &str, expected_ids: &[String],
+    commit: impl FnOnce(&Path, &VaultIndex, &[u8; 32]) -> Result<(), String>) -> Result<UiState, String> {
+    let key = app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?;
+    let _guard = lock_metadata(&app.repository)?;
+    let mut index = load_index(&app.repository, key)?;
+    let entry = index.entries.iter().find(|entry| entry.id == id && id != PRIVATE_PARENT
+        && belongs_to_private(&index, entry) == Some(app.private_view))
+        .ok_or_else(|| "当前目录里没有这个项目".to_string())?;
+    let ids = collect_descendant_ids(&index, &entry.id).into_iter().collect::<HashSet<_>>();
+    let confirmed = expected_ids.iter().map(String::as_str).collect::<HashSet<_>>();
+    if ids.len() != confirmed.len() || !ids.iter().all(|id| confirmed.contains(id.as_str())) {
+        return Err("要删除的内容已变化。请取消，重新解锁后再确认".into());
+    }
+
+    let mut retired = HashSet::new();
+    index.entries.retain(|entry| {
+        if ids.contains(&entry.id) {
+            if let Some(storage) = &entry.storage_name { retired.insert(storage.clone()); }
+            false
+        } else {
+            true
+        }
+    });
+    for entry in &index.entries {
+        if let Some(storage) = &entry.storage_name { retired.remove(storage); }
+    }
+    // Do not touch the encrypted payload until the updated index is committed.
+    commit(&app.repository, &index, key)?;
+    app.index = Some(index);
+    app.http_tokens.retain(|_, entry_id| !ids.contains(entry_id));
+    app.video_chunks.retain(|entry_id, _| !ids.contains(entry_id));
+
+    let data = app.repository.join("data");
+    let data_ok = fs::symlink_metadata(&data).is_ok_and(|meta| meta.is_dir() && !is_alias(&meta));
+    let failures = retired.iter().filter(|storage| !data_ok || remove_encrypted_blob(&data, storage).is_err()).count();
+    file_operations::sync_directory(&data);
+    app.clear_messages();
+    app.status = if ids.len() == 1 { "已删除 1 项".into() } else { format!("已删除 {} 项", ids.len()) };
+    if failures > 0 {
+        app.error = format!("已从文件列表移除，但有 {failures} 个加密数据文件未能清理。");
+    }
+    Ok(app.snapshot())
+}
+
+fn remove_encrypted_blob(data: &Path, storage: &str) -> io::Result<()> {
+    let id = Uuid::parse_str(storage).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "无效的存储编号"))?;
+    if id.to_string() != storage {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "无效的存储编号"));
+    }
+    let path = data.join(storage);
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if metadata.is_file() && !is_alias(&metadata) => {
+            match fs::remove_file(path) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                result => result,
+            }
+        }
+        Ok(_) => Err(io::Error::new(io::ErrorKind::InvalidData, "存储项目不是普通文件")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn rewrap_password(repository: &Path, mut meta: VaultMeta, dek: &[u8; 32], password: &str) -> Result<VaultMeta, String> {
@@ -447,7 +664,18 @@ fn rewrap_password(repository: &Path, mut meta: VaultMeta, dek: &[u8; 32], passw
 
 fn default_repository() -> PathBuf { dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join("SecretVault") }
 fn config_path() -> PathBuf { dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("secret_vault").join("config.json") }
-fn load_config() -> Option<AppConfig> { serde_json::from_slice(&fs::read(config_path()).ok()?).ok() }
+fn load_config() -> Option<AppConfig> { load_config_at(&config_path()) }
+fn load_config_at(path: &Path) -> Option<AppConfig> { serde_json::from_slice(&fs::read(path).ok()?).ok() }
+
+impl AppConfig {
+    fn recent_paths(self) -> Vec<PathBuf> {
+        // Backfill only legacy configs; an explicitly emptied list stays empty.
+        self.recent_repositories.unwrap_or_else(|| {
+            if has_repository_markers(&self.repository) { vec![self.repository] } else { Vec::new() }
+        })
+    }
+}
+
 fn remember_repository(recent: &mut Vec<PathBuf>, path: &Path) {
     recent.retain(|previous| previous != path);
     recent.insert(0, path.to_path_buf());
@@ -455,26 +683,23 @@ fn remember_repository(recent: &mut Vec<PathBuf>, path: &Path) {
 }
 
 fn persist_config(repository: &Path, remember: bool) {
-    let path = config_path();
-    let mut recent = Vec::new();
-    if let Some(config) = load_config() {
-        recent = config.recent_repositories;
-        if recent.is_empty() && has_repository_markers(&config.repository) {
-            remember_repository(&mut recent, &config.repository);
-        }
-    }
+    let _ = update_repository_config(&config_path(), repository, remember, None);
+}
+
+fn update_repository_config(path: &Path, repository: &Path, remember: bool, forget: Option<&Path>) -> Result<(), String> {
+    let mut recent = load_config_at(path).map(AppConfig::recent_paths).unwrap_or_default();
+    if let Some(previous) = forget { recent.retain(|path| path != previous); }
     if remember {
         let canonical = fs::canonicalize(repository).unwrap_or_else(|_| repository.to_path_buf());
         recent.retain(|previous| previous != repository);
         remember_repository(&mut recent, &canonical);
     }
-    let config = AppConfig { repository: repository.to_path_buf(), recent_repositories: recent };
+    let config = AppConfig { repository: repository.to_path_buf(), recent_repositories: Some(recent) };
     if let Some(parent) = path.parent() {
-        if fs::create_dir_all(parent).is_err() { return; }
+        fs::create_dir_all(parent).map_err(|_| "无法保存最近使用记录".to_string())?;
     }
-    if let Ok(bytes) = serde_json::to_vec_pretty(&config) {
-        let _ = atomic_write(&path, &bytes);
-    }
+    let bytes = serde_json::to_vec_pretty(&config).map_err(|_| "无法保存最近使用记录".to_string())?;
+    atomic_write(path, &bytes).map_err(|_| "无法保存最近使用记录".to_string())
 }
 fn derive_key(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, String> {
     let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|e| e.to_string())?;
@@ -536,8 +761,37 @@ fn load_index(repo: &Path, key: &[u8; 32]) -> Result<VaultIndex, String> { let m
 fn encrypt_file(source: &Path, target: &Path, key: &[u8; 32]) -> Result<u64, String> { let mut reader = BufReader::new(File::open(source).map_err(|e| e.to_string())?); let mut writer = BufWriter::new(File::create(target).map_err(|e| e.to_string())?); writer.write_all(FILE_MAGIC).map_err(|e| e.to_string())?; let cipher = XChaCha20Poly1305::new(Key::from_slice(key)); let mut buffer = Zeroizing::new(vec![0u8; CHUNK_SIZE]); let mut total = 0; loop { let n = reader.read(&mut buffer).map_err(|e| e.to_string())?; if n == 0 { break; } let mut nonce = [0u8; 24]; fill_random(&mut nonce); let encrypted = cipher.encrypt(XNonce::from_slice(&nonce), &buffer[..n]).map_err(|e| e.to_string())?; writer.write_all(&(n as u32).to_le_bytes()).map_err(|e| e.to_string())?; writer.write_all(&nonce).map_err(|e| e.to_string())?; writer.write_all(&(encrypted.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?; writer.write_all(&encrypted).map_err(|e| e.to_string())?; total += n as u64; } writer.flush().map_err(|e| e.to_string())?; writer.into_inner().map_err(|e| e.to_string())?.sync_all().map_err(|e| e.to_string())?; Ok(total) }
 fn decrypt_file_to_memory(source: &Path, key: &[u8; 32], max_size: usize) -> Result<Vec<u8>, String> { let mut reader = BufReader::new(File::open(source).map_err(|e| e.to_string())?); let mut magic = [0u8; 8]; reader.read_exact(&mut magic).map_err(|e| e.to_string())?; if &magic != FILE_MAGIC { return Err("文件格式无效".into()); } let cipher = XChaCha20Poly1305::new(Key::from_slice(key)); let mut output = Vec::new(); loop { let mut len = [0u8; 4]; match reader.read_exact(&mut len) { Ok(()) => {}, Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => break, Err(e) => return Err(e.to_string()) }; let plain_len = u32::from_le_bytes(len) as usize; let mut nonce = [0u8; 24]; reader.read_exact(&mut nonce).map_err(|e| e.to_string())?; reader.read_exact(&mut len).map_err(|e| e.to_string())?; let cipher_len = u32::from_le_bytes(len) as usize; if plain_len > CHUNK_SIZE || cipher_len < plain_len || cipher_len > CHUNK_SIZE + 16 { return Err("文件块长度非法".into()); } let encrypted = { let mut b = vec![0u8; cipher_len]; reader.read_exact(&mut b).map_err(|e| e.to_string())?; b }; let plain = cipher.decrypt(XNonce::from_slice(&nonce), encrypted.as_ref()).map_err(|_| "文件认证失败或密钥错误".to_string())?; if plain.len() != plain_len || output.len().saturating_add(plain.len()) > max_size { return Err("文件过大或文件块校验失败".into()); } output.extend_from_slice(&plain); } Ok(output) }
 
-fn secure_delete_file(path: &Path) -> Result<(), String> { if !path.is_file() { return Ok(()); } let len = fs::metadata(path).map_err(|e| e.to_string())?.len(); let mut file = OpenOptions::new().write(true).open(path).map_err(|e| e.to_string())?; let mut remaining = len; let mut buffer = vec![0u8; 1024 * 1024]; while remaining > 0 { fill_random(&mut buffer); let n = remaining.min(buffer.len() as u64) as usize; file.write_all(&buffer[..n]).map_err(|e| e.to_string())?; remaining -= n as u64; } file.sync_all().map_err(|e| e.to_string())?; drop(file); fs::remove_file(path).map_err(|e| e.to_string()) }
 fn collect_descendant_ids(index: &VaultIndex, root: &str) -> Vec<String> { let mut ids = vec![root.to_string()]; let mut changed = true; while changed { changed = false; for e in &index.entries { if let Some(parent) = &e.parent { if ids.contains(parent) && !ids.contains(&e.id) { ids.push(e.id.clone()); changed = true; } } } } ids }
+fn belongs_to_private(index: &VaultIndex, entry: &VaultEntry) -> Option<bool> {
+    let mut parent = entry.parent.as_deref();
+    let mut remaining = index.entries.len();
+    while let Some(id) = parent {
+        if id == PRIVATE_PARENT { return Some(true); }
+        if remaining == 0 { return None; }
+        remaining -= 1;
+        parent = index.entries.iter().find(|candidate| candidate.id == id)?.parent.as_deref();
+    }
+    Some(false)
+}
+
+fn private_ids(index: &VaultIndex) -> HashSet<&str> {
+    let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
+    for entry in &index.entries {
+        if let Some(parent) = entry.parent.as_deref() {
+            children.entry(parent).or_default().push(entry.id.as_str());
+        }
+    }
+    let mut private = HashSet::new();
+    let mut pending = vec![PRIVATE_PARENT];
+    while let Some(parent) = pending.pop() {
+        if private.insert(parent) {
+            if let Some(branch) = children.get(parent) { pending.extend(branch.iter().copied()); }
+        }
+    }
+    private.remove(PRIVATE_PARENT);
+    private
+}
+
 fn generate_recovery_code() -> Result<RecoveryPhrase, String> {
     let mut entropy = Zeroizing::new([0u8; 16]);
     OsRng.try_fill_bytes(&mut *entropy).map_err(|_| "无法获取安全随机数".to_string())?;
@@ -556,7 +810,7 @@ type ChunkOffsets = Arc<Vec<(u64, u64, u32)>>;
 
 fn video_meta(app: &Backend, id: &str) -> Option<(u64, &'static str, PathBuf)> {
     if app.key.is_none() { return None; }
-    let entry = app.index.as_ref()?.entries.iter().find(|e| e.id == id && !e.is_dir)?;
+    let entry = app.scoped_entry(id).filter(|entry| !entry.is_dir)?;
     let ext = Path::new(&entry.name).extension()?.to_str()?;
     let mime = if ext.eq_ignore_ascii_case("mp4") { "video/mp4" }
         else if ext.eq_ignore_ascii_case("webm") { "video/webm" } else { return None };
@@ -755,8 +1009,258 @@ fn close_video_url(url: String, state: State<'_, Arc<Mutex<Backend>>>) {
 
 fn main() {
     tauri::Builder::default().manage(Arc::new(Mutex::new(Backend::new())))
-        .invoke_handler(tauri::generate_handler![get_state, choose_repository, list_recent_repositories, find_repositories, open_existing_repository, initialize_vault, finish_setup, unlock, recover_password, change_password, regenerate_recovery_key, lock, pick_files, pick_folder, pick_export_file, pick_export_folder, import_paths, create_folder, move_entry, preview, export_entry, delete_entry, get_video_url, close_video_url])
+        .invoke_handler(tauri::generate_handler![app_preferences::get_app_preferences, app_preferences::save_app_preferences, get_state, choose_repository, list_recent_repositories, forget_recent_repository, find_repositories, open_existing_repository, initialize_vault, finish_setup, unlock, recover_password, change_password, regenerate_recovery_key, lock, set_private_view, pick_files, pick_folder, pick_export_file, pick_export_folder, import_paths, create_folder, move_entry, set_file_private, preview, export_entry, delete_entry, get_video_url, close_video_url])
         .run(tauri::generate_context!()).expect("启动 Stillbox 失败");
+}
+
+#[cfg(test)]
+mod deletion_tests {
+    use super::*;
+
+    fn fixture() -> (tempfile::TempDir, Backend, String, String) {
+        let temporary = tempfile::tempdir().unwrap();
+        let repository = temporary.path().to_owned();
+        let data = repository.join("data");
+        fs::create_dir(&data).unwrap();
+        let delete_blob = Uuid::new_v4().to_string();
+        let shared_blob = Uuid::new_v4().to_string();
+        fs::write(data.join(&delete_blob), b"synthetic encrypted payload").unwrap();
+        fs::write(data.join(&shared_blob), b"shared data fixture").unwrap();
+        let make_entry = |id: &str, parent: Option<&str>, storage: Option<&String>| VaultEntry {
+            id: id.into(), parent: parent.map(str::to_owned), name: id.into(),
+            is_dir: storage.is_none(), size: 0, created_at: String::new(), storage_name: storage.cloned(),
+        };
+        let index = VaultIndex { entries: vec![
+            make_entry("folder", None, None),
+            make_entry("child", Some("folder"), Some(&delete_blob)),
+            make_entry("shared-child", Some("folder"), Some(&shared_blob)),
+            make_entry("outside", None, Some(&shared_blob)),
+        ] };
+        let key = Zeroizing::new([21u8; 32]);
+        save_index(&repository, &index, &key).unwrap();
+        let app = Backend {
+            repository, meta: None, key: Some(key), index: Some(index), private_view: false,
+            status: String::new(), error: String::new(), recovery_code: None,
+            video_chunks: HashMap::new(), http_tokens: HashMap::new(),
+        };
+        (temporary, app, delete_blob, shared_blob)
+    }
+
+    fn confirmed() -> Vec<String> {
+        ["folder", "child", "shared-child"].into_iter().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn stale_confirmation_and_commit_failure_keep_index_and_blobs() {
+        let (_temp, mut app, delete_blob, shared_blob) = fixture();
+        let before = fs::read(app.repository.join("index.dat")).unwrap();
+        assert!(delete_confirmed_entry(&mut app, "folder", &["folder".into()], save_index).is_err());
+        assert!(delete_confirmed_entry(&mut app, "folder", &confirmed(),
+            |_, _, _| Err("模拟索引保存失败".into())).is_err());
+        assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
+        assert_eq!(app.index.as_ref().unwrap().entries.len(), 4);
+        assert!(app.repository.join("data").join(delete_blob).is_file());
+        assert!(app.repository.join("data").join(shared_blob).is_file());
+    }
+
+    #[test]
+    fn folder_deletion_preserves_blobs_still_referenced_by_another_file() {
+        let (_temp, mut app, delete_blob, shared_blob) = fixture();
+        app.http_tokens.insert("child-token".into(), "child".into());
+        let state = delete_confirmed_entry(&mut app, "folder", &confirmed(), save_index).unwrap();
+        assert_eq!(state.entries.len(), 1);
+        assert_eq!(state.entries[0].id, "outside");
+        assert!(!app.repository.join("data").join(delete_blob).exists());
+        assert!(app.repository.join("data").join(shared_blob).is_file());
+        assert!(!app.http_tokens.contains_key("child-token"));
+        assert!(state.error.is_empty());
+    }
+
+    #[test]
+    fn cleanup_failure_is_reported_without_deleting_unrelated_data() {
+        let (_temp, mut app, blob, _) = fixture();
+        let child = app.repository.join("data").join(blob);
+        fs::remove_file(&child).unwrap();
+        fs::create_dir(&child).unwrap();
+        fs::write(child.join("sentinel"), b"leave this alone").unwrap();
+        let state = delete_confirmed_entry(&mut app, "folder", &confirmed(), save_index).unwrap();
+        assert!(state.error.contains("未能清理"));
+        assert_eq!(state.entries.len(), 1);
+        assert_eq!(fs::read(child.join("sentinel")).unwrap(), b"leave this alone");
+    }
+}
+
+#[cfg(test)]
+mod private_directory_tests {
+    use super::*;
+
+    fn entry(id: &str, parent: Option<&str>, folder: bool) -> VaultEntry {
+        VaultEntry {
+            id: id.into(), parent: parent.map(str::to_owned), name: format!("{id}.mp4"),
+            is_dir: folder, size: 9, created_at: String::new(),
+            storage_name: (!folder).then(|| id.to_string()),
+        }
+    }
+
+    fn fixture() -> (tempfile::TempDir, Backend) {
+        let temp = tempfile::tempdir().unwrap();
+        let app = Backend {
+            repository: temp.path().to_owned(), meta: None,
+            key: Some(Zeroizing::new([42u8; 32])),
+            index: Some(VaultIndex { entries: vec![
+                entry("ordinary", None, false),
+                entry("private-folder", Some(PRIVATE_PARENT), true),
+                entry("nested", Some("private-folder"), false),
+                entry("private-root-file", Some(PRIVATE_PARENT), false),
+            ] }),
+            private_view: false, status: String::new(), error: String::new(), recovery_code: None,
+            video_chunks: HashMap::new(), http_tokens: HashMap::new(),
+        };
+        (temp, app)
+    }
+
+    #[test]
+    fn private_entries_never_appear_in_ordinary_snapshots_or_open_by_id() {
+        let (_temp, mut app) = fixture();
+        let ordinary = app.snapshot();
+        assert_eq!(ordinary.entries.iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>(), ["ordinary"]);
+        assert!(!ordinary.private_view);
+        assert!(app.scoped_entry("private-root-file").is_none());
+        assert!(app.scoped_entry("nested").is_none());
+        assert!(video_meta(&app, "private-root-file").is_none());
+        assert!(app.resolve_directory(Some("private-folder".into())).is_err());
+        assert!(app.resolve_directory(Some(PRIVATE_PARENT.into())).is_err());
+        assert_eq!(app.resolve_directory(None).unwrap(), None);
+
+        let state = app.switch_directory_view(true).unwrap();
+        assert!(state.private_view);
+        assert!(!state.entries.iter().any(|entry| entry.id == "ordinary"));
+        let root_file = state.entries.iter().find(|entry| entry.id == "private-root-file").unwrap();
+        assert_eq!(root_file.parent, None);
+        let nested = state.entries.iter().find(|entry| entry.id == "nested").unwrap();
+        assert_eq!(nested.parent.as_deref(), Some("private-folder"));
+        assert!(app.scoped_entry("ordinary").is_none());
+        assert!(app.scoped_entry("nested").is_some());
+        assert_eq!(app.resolve_directory(None).unwrap().as_deref(), Some(PRIVATE_PARENT));
+        assert!(app.resolve_directory(Some("private-folder".into())).is_ok());
+    }
+
+    #[test]
+    fn entering_requires_the_current_password_but_exiting_does_not() {
+        let (_temp, mut app) = fixture();
+        let original = "temporary fixture password";
+        let changed = "changed fixture password";
+        let active = app.key.as_ref().unwrap();
+        let blank = VaultMeta {
+            version: 1, password_salt: Vec::new(), recovery_salt: Vec::new(),
+            password_nonce: Vec::new(), recovery_nonce: Vec::new(),
+            wrapped_dek_password: Vec::new(), wrapped_dek_recovery: Vec::new(),
+            created_at: "test fixture".into(),
+        };
+        let meta = rewrap_password(&app.repository, blank, active, original).unwrap();
+        app.meta = Some(meta.clone());
+        assert!(apply_private_view(&mut app, true, None).is_err());
+        assert!(apply_private_view(&mut app, true, Some("wrong fixture password")).is_err());
+        assert!(!app.private_view);
+        assert!(apply_private_view(&mut app, true, Some(original)).unwrap().private_view);
+        assert!(!apply_private_view(&mut app, false, None).unwrap().private_view);
+
+        // Another process updates the on-disk envelope. The old cached password must not work.
+        rewrap_password(&app.repository, meta, app.key.as_ref().unwrap(), changed).unwrap();
+        assert!(apply_private_view(&mut app, true, Some(original)).is_err());
+        assert!(apply_private_view(&mut app, true, Some(changed)).unwrap().private_view);
+
+        app.locked();
+        assert!(apply_private_view(&mut app, true, Some(changed)).is_err());
+        assert!(!app.snapshot().private_view);
+    }
+
+    #[test]
+    fn leaving_private_or_locking_revokes_preview_access() {
+        let (_temp, mut app) = fixture();
+        app.switch_directory_view(true).unwrap();
+        app.http_tokens.insert("fixture token".into(), "nested".into());
+        app.video_chunks.insert("nested".into(), Arc::new(Vec::new()));
+        app.switch_directory_view(false).unwrap();
+        assert!(app.http_tokens.is_empty());
+        assert!(app.video_chunks.is_empty());
+        assert!(app.scoped_entry("nested").is_none());
+
+        app.switch_directory_view(true).unwrap();
+        app.locked();
+        assert!(!app.snapshot().private_view);
+        assert!(app.snapshot().entries.is_empty());
+        assert!(app.switch_directory_view(true).is_err());
+    }
+
+    #[test]
+    fn moving_a_file_between_views_only_updates_the_index() {
+        let (_temp, mut app) = fixture();
+        let key = app.key.as_ref().unwrap();
+        fs::create_dir(app.repository.join("data")).unwrap();
+        let source = tempfile::NamedTempFile::new().unwrap();
+        fs::write(source.path(), b"test blob").unwrap();
+        let blob = app.repository.join("data").join("ordinary");
+        encrypt_file(source.path(), &blob, key).unwrap();
+        let initial = fs::read(&blob).unwrap();
+        save_index(&app.repository, app.index.as_ref().unwrap(), key).unwrap();
+
+        app.http_tokens.insert("test-preview".into(), "ordinary".into());
+        let state = change_file_visibility(&mut app, "ordinary", true).unwrap();
+        assert!(!state.private_view && state.entries.is_empty());
+        assert!(!app.http_tokens.contains_key("test-preview"));
+        assert_eq!(fs::read(&blob).unwrap(), initial);
+        let persisted = load_index(&app.repository, app.key.as_ref().unwrap()).unwrap();
+        let moved = persisted.entries.iter().find(|entry| entry.id == "ordinary").unwrap();
+        assert_eq!(moved.parent.as_deref(), Some(PRIVATE_PARENT));
+        assert_eq!(moved.storage_name.as_deref(), Some("ordinary"));
+
+        app.switch_directory_view(true).unwrap();
+        let state = change_file_visibility(&mut app, "ordinary", false).unwrap();
+        assert!(state.private_view && !state.entries.iter().any(|entry| entry.id == "ordinary"));
+        app.switch_directory_view(false).unwrap();
+        assert_eq!(app.scoped_entry("ordinary").unwrap().parent, None);
+        assert_eq!(fs::read(blob).unwrap(), initial);
+    }
+
+    #[test]
+    fn privacy_move_rejects_locked_out_of_view_or_same_name_files() {
+        let (_temp, mut app) = fixture();
+        let mut duplicate = entry("duplicate", Some(PRIVATE_PARENT), false);
+        duplicate.name = "ordinary.mp4".into();
+        app.index.as_mut().unwrap().entries.push(duplicate);
+        save_index(&app.repository, app.index.as_ref().unwrap(), app.key.as_ref().unwrap()).unwrap();
+        let before = fs::read(app.repository.join("index.dat")).unwrap();
+        assert!(change_file_visibility(&mut app, "ordinary", true).unwrap_err().contains("同名"));
+        assert!(change_file_visibility(&mut app, "nested", true).is_err());
+        app.switch_directory_view(true).unwrap();
+        assert!(change_file_visibility(&mut app, "private-folder", false).is_err());
+        app.locked();
+        assert!(change_file_visibility(&mut app, "ordinary", true).is_err());
+        assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
+    }
+
+    #[test]
+    fn importing_into_private_root_is_persisted_without_a_visible_root_entry() {
+        let (_temp, mut app) = fixture();
+        let origin = tempfile::tempdir().unwrap();
+        let source = origin.path().join("fixture.txt");
+        fs::write(&source, b"fixture").unwrap();
+        let key = app.key.as_ref().unwrap();
+        save_index(&app.repository, app.index.as_ref().unwrap(), key).unwrap();
+        app.switch_directory_view(true).unwrap();
+        let key = app.key.as_ref().unwrap();
+        let parent = app.resolve_directory(None).unwrap();
+        let imported = file_operations::import_copies(&app.repository, &[source.display().to_string()], parent, key, false).unwrap();
+        app.index = Some(imported.index);
+        assert!(app.snapshot().entries.iter().any(|entry| entry.name == "fixture.txt" && entry.parent.is_none()));
+        app.switch_directory_view(false).unwrap();
+        assert!(!app.snapshot().entries.iter().any(|entry| entry.name == "fixture.txt"));
+        let persisted = load_index(&app.repository, app.key.as_ref().unwrap()).unwrap();
+        assert!(persisted.entries.iter().any(|entry| entry.name == "fixture.txt" && entry.parent.as_deref() == Some(PRIVATE_PARENT)));
+        assert!(!persisted.entries.iter().any(|entry| entry.id == PRIVATE_PARENT));
+        assert_eq!(fs::read(source).unwrap(), b"fixture");
+    }
 }
 
 #[cfg(test)]
@@ -825,9 +1329,68 @@ mod repository_tests {
     }
 
     #[test]
+    fn recent_paths_go_unavailable_and_return_without_being_removed() {
+        let tree = TempTree::new();
+        let config = tree.0.join("config.json");
+        let vault = fs::canonicalize(&tree.0).unwrap().join("portable");
+        let new_path = tree.0.join("moved");
+        mark(&vault);
+        update_repository_config(&config, &vault, true, None).unwrap();
+        assert!(read_recent_repositories(&config)[0].available);
+        fs::rename(&vault, &new_path).unwrap();
+        let recent = read_recent_repositories(&config);
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].path, vault.to_str().unwrap());
+        assert!(!recent[0].available);
+        fs::rename(&new_path, &vault).unwrap();
+        assert!(read_recent_repositories(&config)[0].available);
+        fs::rename(&vault, &new_path).unwrap();
+        update_repository_config(&config, &new_path, true, Some(&vault)).unwrap();
+        let recent = read_recent_repositories(&config);
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].path, fs::canonicalize(&new_path).unwrap().to_str().unwrap());
+        assert!(recent[0].available);
+    }
+
+    #[test]
+    fn forgetting_last_entry_does_not_touch_the_repository_or_restore_the_entry() {
+        let tree = TempTree::new();
+        let config = tree.0.join("config.json");
+        let vault = fs::canonicalize(&tree.0).unwrap().join("vault");
+        mark(&vault);
+        let legacy = serde_json::json!({ "repository": vault });
+        fs::write(&config, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(read_recent_repositories(&config).len(), 1);
+        update_repository_config(&config, &vault, false, Some(&vault)).unwrap();
+        assert!(read_recent_repositories(&config).is_empty());
+        assert_eq!(load_config_at(&config).unwrap().repository, vault);
+        assert_eq!(fs::read(vault.join("vault.meta")).unwrap(), b"marker only");
+        assert_eq!(fs::read(vault.join("index.dat")).unwrap(), b"marker only");
+    }
+
+    #[test]
+    fn recent_and_relocate_reject_missing_or_empty_destinations_without_creating_anything() {
+        let tree = TempTree::new();
+        let current = tree.0.join("current");
+        let missing = tree.0.join("missing");
+        let empty = tree.0.join("empty");
+        fs::create_dir(&empty).unwrap();
+        let state = Arc::new(Mutex::new(Backend {
+            repository: current.clone(), meta: None, key: None, index: None, private_view: false,
+            status: String::new(), error: String::new(), recovery_code: None,
+            video_chunks: HashMap::new(), http_tokens: HashMap::new(),
+        }));
+        assert!(switch_repository(&state, missing.clone(), true, None).is_err());
+        assert!(switch_repository(&state, empty.clone(), true, Some(&missing)).is_err());
+        assert_eq!(state.lock().unwrap().repository, current);
+        assert!(!missing.exists());
+        assert_eq!(fs::read_dir(empty).unwrap().count(), 0);
+    }
+
+    #[test]
     fn reads_legacy_config_and_keeps_recent_paths_unique_and_bounded() {
         let config: AppConfig = serde_json::from_str(r#"{"repository":"/old"}"#).unwrap();
-        assert!(config.recent_repositories.is_empty());
+        assert!(config.recent_repositories.is_none());
         let mut recent = Vec::new();
         for n in 0..12 {
             remember_repository(&mut recent, &PathBuf::from(format!("vault{n}")));
@@ -868,7 +1431,7 @@ mod recovery_tests {
         let sample = repo.join("test-input");
         fs::write(&sample, b"test payload").unwrap();
         encrypt_file(&sample, &repo.join("data").join("fixture"), &dek).unwrap();
-        let app = Backend { repository: repo, meta: Some(meta), key: Some(dek), index: Some(index),
+        let app = Backend { repository: repo, meta: Some(meta), key: Some(dek), index: Some(index), private_view: false,
             status: String::new(), error: String::new(), recovery_code: None,
             video_chunks: HashMap::new(), http_tokens: HashMap::new() };
         (cleanup, app)
@@ -971,7 +1534,7 @@ mod video_tests {
         fs::write(&source,&expected).unwrap();
         let key = Zeroizing::new([42u8;32]);
         let size = encrypt_file(&source,&repo.join("data").join(&storage),&key).unwrap();
-        let app = Backend { repository: repo, meta: None, key: Some(key), index: Some(VaultIndex { entries: vec![VaultEntry { id:id.clone(), name:"sample.webm".into(), parent:None, is_dir:false, size, created_at:String::new(), storage_name:Some(storage) }] }), status:String::new(), error:String::new(), recovery_code:None, video_chunks:HashMap::new(),http_tokens:HashMap::new() };
+        let app = Backend { repository: repo, meta: None, key: Some(key), index: Some(VaultIndex { entries: vec![VaultEntry { id:id.clone(), name:"sample.webm".into(), parent:None, is_dir:false, size, created_at:String::new(), storage_name:Some(storage) }] }), private_view:false, status:String::new(), error:String::new(), recovery_code:None, video_chunks:HashMap::new(),http_tokens:HashMap::new() };
         let state = Arc::new(Mutex::new(app));
         let url = start_video(id.clone(),&state).unwrap();
         let (headers,body) = request(&url,"HEAD",None);

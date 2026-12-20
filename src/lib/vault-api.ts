@@ -13,6 +13,7 @@ export type VaultState = {
   screen: 'setup' | 'recovery' | 'login' | 'vault'
   repository: string
   unlocked: boolean
+  private_view: boolean
   entries: Entry[]
   recovery_code: string | null
   error: string
@@ -24,6 +25,7 @@ export type RecoveryInput = PasswordInput & { recovery: string }
 export type PasswordChange = PasswordInput & { current: string }
 export type FolderId = string | null
 export type Preview = { kind: 'text' | 'image' | 'video' | 'message' | 'folder'; content: string; name: string }
+export type RecentRepository = { path: string; available: boolean }
 export type RepositoryScan = { root: string; repositories: string[]; partial: boolean; inaccessible: number }
 
 export const vaultApi = {
@@ -32,23 +34,29 @@ export const vaultApi = {
   finishSetup: () => invoke<VaultState>('finish_setup'),
   unlock: (input: string) => invoke<VaultState>('unlock', { input }),
   lock: () => invoke<VaultState>('lock'),
+  setPrivateView: (privateView: boolean, expectedRepository: string, password?: string) =>
+    invoke<VaultState>('set_private_view', { private: privateView, expectedRepository, password }),
   recover: (input: RecoveryInput) => invoke<VaultState>('recover_password', { input }),
   changePassword: (input: PasswordChange) => invoke<VaultState>('change_password', { input }),
   regenerateRecovery: () => invoke<string>('regenerate_recovery_key'),
-  chooseRepository: () => invoke<VaultState | null>('choose_repository'),
+  chooseRepository: (relocateFrom?: string) => invoke<VaultState | null>('choose_repository', { relocateFrom }),
   openRepository: (path: string) => invoke<VaultState>('open_existing_repository', { path }),
-  listRecentRepositories: () => invoke<string[]>('list_recent_repositories'),
+  listRecentRepositories: () => invoke<RecentRepository[]>('list_recent_repositories'),
+  forgetRecentRepository: (path: string) => invoke<RecentRepository[]>('forget_recent_repository', { path }),
   findRepositories: () => invoke<RepositoryScan | null>('find_repositories'),
   pickFiles: () => invoke<string[]>('pick_files'),
   pickFolder: () => invoke<string | null>('pick_folder'),
-  import: (paths: string[], parent: FolderId, moveOriginals: boolean, expectedRepository: string) =>
-    invoke<VaultState>('import_paths', { paths, parent, moveOriginals, expectedRepository }),
+  import: (paths: string[], parent: FolderId, moveOriginals: boolean, expectedRepository: string, expectedPrivateView: boolean) =>
+    invoke<VaultState>('import_paths', { paths, parent, moveOriginals, expectedRepository, expectedPrivateView }),
   export: (id: string, target: string) => invoke<VaultState>('export_entry', { id, target }),
   pickExportFolder: () => invoke<string | null>('pick_export_folder'),
   pickExportFile: (name: string) => invoke<string | null>('pick_export_file', { name }),
-  delete: (id: string) => invoke<VaultState>('delete_entry', { id }),
+  delete: (id: string, expectedRepository: string, expectedIds: string[]) =>
+    invoke<VaultState>('delete_entry', { id, expectedRepository, expectedIds }),
   createFolder: (name: string, parent: FolderId) => invoke<VaultState>('create_folder', { name, parent }),
   move: (id: string, targetParent: FolderId) => invoke<VaultState>('move_entry', { id, targetParent }),
+  setFilePrivate: (id: string, privateView: boolean, expectedRepository: string) =>
+    invoke<VaultState>('set_file_private', { id, private: privateView, expectedRepository }),
   preview: (id: string) => invoke<Preview>('preview', { id }),
   openVideo: (id: string) => invoke<string>('get_video_url', { id }),
   closeVideo: (url: string) => invoke<void>('close_video_url', { url }),
