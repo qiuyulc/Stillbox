@@ -1,4 +1,5 @@
 import { useI18n } from '../../lib/i18n'
+import { canPreview } from '../../lib/preview-formats'
 import type { FormEvent } from 'react'
 import type { FileMenu } from '../../hooks/useVaultWorkspace'
 import type { Entry, FolderId } from '../../lib/vault-api'
@@ -34,13 +35,14 @@ export function VaultContextMenu({ menu, close, openPreview, showInfo, navigate,
 }) {
   const { t } = useI18n()
   const { entry, x, y } = menu
+  const previewable = canPreview(entry)
   const left = Math.max(0, Math.min(x, window.innerWidth - 190))
-  const top = Math.max(0, Math.min(y, window.innerHeight - (entry.is_dir ? 160 : 196)))
+  const top = Math.max(0, Math.min(y, window.innerHeight - (previewable ? 196 : 160)))
   const run = (callback: () => void) => { close(); callback() }
   return <div className="context-menu" style={{ left, top }} onMouseDown={event => event.stopPropagation()}>
     {entry.is_dir
       ? <Button variant="vault" onClick={() => run(() => navigate(entry.id))}>{t("打开文件夹")}</Button>
-      : <Button variant="vault" onClick={() => run(() => openPreview(entry))}>{t("预览")}</Button>}
+      : previewable ? <Button variant="vault" onClick={() => run(() => openPreview(entry))}>{t("预览")}</Button> : null}
     <Button variant="vault" onClick={() => run(() => showInfo(entry))}>{t("文件信息")}</Button>
     <Button variant="vault" onClick={() => run(() => move(entry))}>{t("移动到…")}</Button>
     {!entry.is_dir && <Button variant="vault" onClick={() => run(() => restore(entry))}>{t("恢复到明文位置")}</Button>}

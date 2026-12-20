@@ -6,6 +6,7 @@ import { Group, Panel, Separator } from 'react-resizable-panels'
 import { DeleteDialog } from '../components/vault/DeleteDialog'
 import { FolderPrivacyDialog } from '../components/vault/FolderPrivacyDialog'
 import { subtreeIds } from '../lib/vault-tree'
+import { TransferDialog } from '../components/TransferProgress'
 import { ImportOptionsDialog } from '../components/ImportOptionsDialog'
 import { MoveDialog } from '../components/MoveDialog'
 import { PasswordDialog } from '../components/PasswordDialog'
@@ -84,7 +85,7 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
       showingSettings={showingSettings} openWorkspace={openWorkspace} openSettings={openSettings}
       exitPrivate={() => { void onSetPrivate(false) }} />
     {showingSettings ? <VaultSettingsPage repository={state.repository} privateView={state.private_view}
-      preferences={preferences}
+      preferences={preferences} backup={files.backupVault} backupPath={files.backupPath} backupError={files.backupError} busy={files.busy}
       changePassword={() => setSettingsDialog('password')} resetRecovery={() => setSettingsDialog('recovery')}
       openPrivate={() => setSettingsDialog('private')} /> : <main className="main desktop-main">
       <VaultToolbar privateView={state.private_view} busy={files.busy}
@@ -128,7 +129,8 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
       close={() => setPrivacyPlan(null)} move={() => files.changeEntryPrivacy(privacyPlan.entry, privacyPlan.ids)} />}
     {deletePlan && <DeleteDialog entry={deletePlan.entry} count={deletePlan.ids.length}
       close={() => setDeletePlan(null)} remove={() => files.remove(deletePlan.entry, deletePlan.ids)} />}
-    {files.plan && <ImportOptionsDialog count={files.plan.paths.length} target={files.plan.target}
+    {files.transfer && <TransferDialog update={files.progress} backup={files.transfer === 'backup'} />}
+    {files.plan && <ImportOptionsDialog count={files.plan.paths.length} target={files.plan.target} progress={files.progress}
       onClose={files.closePlan} onConfirm={files.importPlan} />}
   </div>
 }

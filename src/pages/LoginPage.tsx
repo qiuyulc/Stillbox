@@ -4,15 +4,16 @@ import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 
-export function LoginPage({ error, busy, onUnlock, onRecover, onChoose, languageControl }: {
+export function LoginPage({ error, status, busy, onUnlock, onRecover, onChoose, languageControl }: {
   error: string
+  status: string
   busy: boolean
   onUnlock: (password: string) => void
   onRecover: () => void
   onChoose: () => void
   languageControl: ReactNode
 }) {
-  const { t } = useI18n()
+  const { t, message } = useI18n()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const password = new FormData(event.currentTarget).get('password')
@@ -25,7 +26,7 @@ export function LoginPage({ error, busy, onUnlock, onRecover, onChoose, language
       {languageControl}
     </div>
     <h2>{t("欢迎回来")}</h2>
-    <p>{t("输入密码，继续访问你的保险箱。")}</p>
+    <p>{["离开窗口过久，保险箱已自动锁定", "已创建新仓库，请使用备份时的密码解锁。"].includes(status) ? message(status) : t("输入密码，继续访问你的保险箱。")}</p>
     <form onSubmit={submit}>
       <label>{t("登录密码")}<Input id="login" name="password" type="password" autoComplete="current-password" placeholder={t("输入密码")} required /></label>
       <FormError message={error} />

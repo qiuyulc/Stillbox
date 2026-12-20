@@ -1,11 +1,13 @@
 import { useI18n } from '../lib/i18n'
-import { Clock3, FolderOpen, HardDrive, Search, X } from 'lucide-react'
+import { ArchiveRestore, Clock3, FolderOpen, HardDrive, Search, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from './ui/button'
-import type { RecentRepository, RepositoryScan } from '../lib/vault-api'
-type Task = 'scan' | 'choose' | 'open' | 'relocate' | 'forget'
+import { vaultApi } from '../lib/vault-api'
+import type { RecentRepository, RepositoryScan, TransferUpdate } from '../lib/vault-api'
+import { TransferProgress } from './TransferProgress'
+type Task = 'scan' | 'choose' | 'open' | 'relocate' | 'forget' | 'restore'
 
-export function RepositoryDialog({ current, onClose, listRecent, scan, choose, open, forget }: {
+export function RepositoryDialog({ current, onClose, listRecent, scan, choose, open, forget, restore }: {
   current: string
   onClose: () => void
   listRecent: () => Promise<RecentRepository[]>
@@ -13,12 +15,14 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
   choose: (relocateFrom?: string) => Promise<boolean>
   forget: (path: string) => Promise<RecentRepository[]>
   open: (path: string) => Promise<boolean>
+  restore: (source: string, parent: string, progress: (value: TransferUpdate) => void) => Promise<boolean>
 }) {
   const { t, message } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const task = useRef<Task | null>(null)
   const [busy, setBusy] = useState<Task | null>(null)
+  const [progress, setProgress] = useState<TransferUpdate | null>(null)
   const [recent, setRecent] = useState<RecentRepository[] | null>(null)
   const [result, setResult] = useState<RepositoryScan | null>(null)
   const [error, setError] = useState('')
@@ -46,6 +50,11 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
       if (kind === 'scan') {
         const found = await scan()
         if (found) setResult(found)
+      } else if (kind === 'restore') {
+        const source = await vaultApi.pickBackupDirectory(true)
+        if (!source) return
+        const parent = await vaultApi.pickBackupDirectory(false)
+        if (parent && await restore(source, parent, setProgress)) onClose()
       } else if (kind === 'forget') {
         setRecent(await forget(path!))
       } else if (kind === 'open' ? await open(path!) : await choose(path)) onClose()
@@ -58,6 +67,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
     } finally {
       task.current = null
       setBusy(null)
+      setProgress(null)
     }
   }
 
@@ -98,10 +108,13 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
           <FolderOpen size={16} aria-hidden="true" />{' '}{t("选择目录")}</Button>
         <Button variant="vault" className="repository-find" onClick={() => perform('scan')} disabled={busy !== null}>
           <Search size={16} aria-hidden="true" />{' '}{t("查找已有仓库")}</Button>
+        <Button variant="vault" onClick={() => perform('restore')} disabled={busy !== null}>
+          <ArchiveRestore size={16} aria-hidden="true" />{' '}{t("从备份恢复")}</Button>
       </div>
       {busy && <p className="repository-status" role="status">
-        {busy === 'scan' ? t("选择目录后，将只在该目录内查找…") : busy === 'open' ? t("正在切换仓库…") : busy === 'forget' ? t("正在移除最近使用记录…") : t("请选择仓库所在目录…")}
+        {busy === 'restore' ? t("先选备份，再选新仓库的存放位置；不会覆盖现有仓库。") : busy === 'scan' ? t("选择目录后，将只在该目录内查找…") : busy === 'open' ? t("正在切换仓库…") : busy === 'forget' ? t("正在移除最近使用记录…") : t("请选择仓库所在目录…")}
       </p>}
+      {busy === 'restore' && progress && <TransferProgress update={progress} fallback="restoringBackup" />}
       {error && <p className="repository-error" role="alert">{message(error)}</p>}
       {result && <section className="repository-section" aria-label={t("查找结果")}>
         <h3><Search size={15} aria-hidden="true" />{' '}{t("查找结果")}{' '}<span>{result.repositories.length}</span></h3>

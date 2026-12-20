@@ -1,3 +1,4 @@
+use crate::focus_lock::{FocusLock, FocusLockDelay};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -83,6 +84,8 @@ pub struct Preferences {
     language: Language,
     #[serde(default)]
     theme: Appearance,
+    #[serde(default, rename = "focusLock")]
+    focus_lock: FocusLockDelay,
 }
 
 impl Default for Preferences {
@@ -92,6 +95,7 @@ impl Default for Preferences {
             shortcuts: None,
             language: Language::System,
             theme: Appearance::Dark,
+            focus_lock: FocusLockDelay::default(),
         }
     }
 }
@@ -182,9 +186,26 @@ fn save_theme_at(path: &Path, theme: Appearance) -> Result<Preferences, String> 
     Ok(prefs)
 }
 
-pub fn apply_saved_theme(app: &tauri::AppHandle) {
-    let theme = read_at(&path()).unwrap_or_default().theme;
-    app.set_theme(theme.native());
+pub fn apply_saved_preferences(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let prefs = read_at(&path()).unwrap_or_default();
+    app.set_theme(prefs.theme.native());
+    app.state::<FocusLock>().configure(prefs.focus_lock);
+}
+
+fn save_focus_lock_at(path: &Path, delay: FocusLockDelay) -> Result<Preferences, String> {
+    let _lock = WRITE_LOCK.lock().map_err(|_| "应用设置暂不可用".to_string())?;
+    let mut prefs = read_at(path)?;
+    prefs.focus_lock = delay;
+    commit(path, &prefs)?;
+    Ok(prefs)
+}
+
+#[tauri::command]
+pub fn save_focus_lock(delay: FocusLockDelay, focus_lock: tauri::State<'_, FocusLock>) -> Result<Preferences, String> {
+    let prefs = save_focus_lock_at(&path(), delay)?;
+    focus_lock.configure(prefs.focus_lock);
+    Ok(prefs)
 }
 
 #[tauri::command]
@@ -300,6 +321,18 @@ mod tests {
         );
         assert_eq!(read_at(&path).unwrap().theme, Appearance::System);
         assert!(Appearance::System.native().is_none());
+    }
+    #[test]
+    fn focus_lock_defaults_on_and_is_independent_of_other_preferences() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("preferences.json");
+        fs::write(&path, br#"{"version":1,"theme":"light","language":"en"}"#).unwrap();
+        assert_eq!(read_at(&path).unwrap().focus_lock, FocusLockDelay::ThirtySeconds);
+        let saved = save_focus_lock_at(&path, FocusLockDelay::Off).unwrap();
+        assert_eq!(saved.theme, Appearance::Light);
+        assert_eq!(saved.language, Language::English);
+        assert_eq!(save_theme_at(&path, Appearance::Dark).unwrap().focus_lock, FocusLockDelay::Off);
+        assert_eq!(read_at(&path).unwrap().focus_lock, FocusLockDelay::Off);
     }
     #[test]
     fn invalid_bindings_do_not_change_saved_preferences() {

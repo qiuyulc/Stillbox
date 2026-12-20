@@ -1,7 +1,8 @@
 import { useI18n } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { canPreview } from '../lib/preview-formats'
 import { errorMessage, vaultApi } from '../lib/vault-api'
-import type { Entry, FolderId, Preview, VaultState } from '../lib/vault-api'
+import type { Entry, FolderId, Preview, TransferUpdate, VaultState } from '../lib/vault-api'
 
 export type PreviewState =
   | { id: string; kind: 'info' | 'loading' }
@@ -21,6 +22,11 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   const [menu, setMenu] = useState<FileMenu | null>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<TransferUpdate | null>(null)
+  const [transfer, setTransfer] = useState<'export' | 'backup' | null>(null)
+  const [backupPath, setBackupPath] = useState('')
+  const [backupError, setBackupError] = useState('')
+  const report = (update: TransferUpdate) => { if (alive.current) setProgress(update) }
   const [error, setError] = useState('')
   const pending = useRef(false)
   const picking = useRef(false)
@@ -82,7 +88,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   }
 
   async function openPreview(entry: Entry) {
-    if (entry.is_dir) return
+    if (!canPreview(entry)) { showInfo(entry); return }
     const request = ++previewRequest.current
     setSelected(entry.id)
     setPreview({ id: entry.id, kind: 'loading' })
@@ -130,24 +136,64 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   }
 
   async function importPlan(moveOriginals: boolean) {
-    if (!plan) return
+    if (!plan || pending.current) return
+    pending.current = true
+    setBusy(true)
     setError('')
-    const next = await vaultApi.import(plan.paths, plan.parent, moveOriginals, plan.repository, plan.privateView)
-    if (alive.current) onState(next)
+    setProgress(null)
+    try {
+      const next = await vaultApi.import(plan.paths, plan.parent, moveOriginals, plan.repository, plan.privateView, report)
+      if (alive.current) onState(next)
+    } finally {
+      pending.current = false
+      if (alive.current) { setBusy(false); setProgress(null) }
+    }
   }
 
   async function exportEntry(entry: Entry) {
-    if (pending.current) return
+    if (pending.current || picking.current) return
+    picking.current = true
     try {
-      if (entry.is_dir) {
-        const folder = await vaultApi.pickExportFolder()
-        if (folder && alive.current) await run(() => vaultApi.export(entry.id, folder + '/' + entry.name))
-      } else {
-        const target = await vaultApi.pickExportFile(entry.name)
-        if (target && alive.current) await run(() => vaultApi.export(entry.id, target))
+      const folder = entry.is_dir ? await vaultApi.pickExportFolder() : null
+      const target = entry.is_dir ? folder && folder + '/' + entry.name : await vaultApi.pickExportFile(entry.name)
+      if (!target || !alive.current || pending.current) return
+      setProgress(null)
+      setTransfer('export')
+      try {
+        await run(() => vaultApi.export(entry.id, target, state.repository, state.private_view, report))
+      } finally {
+        if (alive.current) { setTransfer(null); setProgress(null) }
       }
     } catch (reason) {
       if (alive.current) setError(errorMessage(reason))
+    } finally {
+      picking.current = false
+    }
+  }
+
+  async function backupVault() {
+    if (pending.current || picking.current) return
+    picking.current = true
+    setBackupError('')
+    try {
+      const parent = await vaultApi.pickBackupDirectory(false)
+      if (!parent || !alive.current || pending.current) return
+      pending.current = true
+      setBusy(true)
+      setBackupPath('')
+      setProgress(null)
+      setTransfer('backup')
+      try {
+        const path = await vaultApi.backupVault(parent, state.repository, report)
+        if (alive.current) setBackupPath(path)
+      } finally {
+        pending.current = false
+        if (alive.current) { setBusy(false); setTransfer(null); setProgress(null) }
+      }
+    } catch (reason) {
+      if (alive.current) setBackupError(errorMessage(reason))
+    } finally {
+      picking.current = false
     }
   }
 
@@ -174,6 +220,6 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   return {
     parent, selected, current, visibleEntries, breadcrumbs, preview, search, setSearch, menu, setMenu, plan,
     closePlan: () => setPlan(null), pickImport, importPlan, exportEntry, remove, changeEntryPrivacy, select, navigateFolder,
-    showInfo, openPreview, closePreview, run, busy, error,
+    showInfo, openPreview, closePreview, run, busy, error, progress, transfer, backupVault, backupPath, backupError,
   }
 }

@@ -4,10 +4,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { TransferProgress } from './TransferProgress'
+import type { TransferUpdate } from '../lib/vault-api'
 
-export function ImportOptionsDialog({ count, target, onClose, onConfirm }: {
+export function ImportOptionsDialog({ count, target, progress, onClose, onConfirm }: {
   count: number
   target: string
+  progress: TransferUpdate | null
   onClose: () => void
   onConfirm: (moveOriginals: boolean) => Promise<void>
 }) {
@@ -64,6 +67,8 @@ export function ImportOptionsDialog({ count, target, onClose, onConfirm }: {
             <span><strong>{t("锁入成功后移到废纸篓")}</strong><small>{t("校验加密副本并保存索引后才会移动，不会永久删除。")}</small></span>
           </label>
         </fieldset>
+        {busy && <TransferProgress update={progress} fallback="preparingImport"
+          note={move ? t("加密副本保存前，原件不会移动。") : t("本次操作会保留原件。")} />}
         {error && <p className="error" role="alert">{message(error)}</p>}
       </div>
       <footer className="recovery-key-footer">

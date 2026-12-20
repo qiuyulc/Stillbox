@@ -2,11 +2,11 @@
 
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use bip39::Mnemonic;
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use base64::Engine;
 use chacha20poly1305::{aead::{Aead, KeyInit}, Key, XChaCha20Poly1305, XNonce};
 use chrono::Local;
 use rand::{rngs::OsRng, RngCore};
-use rfd::{AsyncFileDialog, FileDialog};
+use rfd::AsyncFileDialog;
 use serde::{Deserialize, Serialize};
 use std::{time::{Duration, Instant}, collections::{HashMap, HashSet}, fs::{self, File, OpenOptions}, io::{self, BufReader, BufWriter, Read, Write, Seek, SeekFrom}, path::{Path, PathBuf}, sync::{Arc, Mutex}, net::{TcpListener, TcpStream}};
 use tauri::State;
@@ -15,6 +15,10 @@ use zeroize::{Zeroize, Zeroizing};
 
 mod app_preferences;
 mod file_operations;
+mod focus_lock;
+mod preview_formats;
+mod transfer;
+mod vault_backup;
 
 const CHUNK_SIZE: usize = 1024 * 1024;
 const FILE_MAGIC: &[u8; 8] = b"SVLT1\0\0\0";
@@ -123,7 +127,7 @@ impl Backend {
     fn refresh_meta(&mut self) { self.meta = read_meta(&self.repository).ok(); }
 }
 
-#[derive(Debug, Serialize)] struct UiState { screen: String, repository: String, unlocked: bool, private_view: bool, entries: Vec<VaultEntry>, recovery_code: Option<String>, status: String, error: String }
+#[derive(Debug, Clone, Serialize)] struct UiState { screen: String, repository: String, unlocked: bool, private_view: bool, entries: Vec<VaultEntry>, recovery_code: Option<String>, status: String, error: String }
 // Kept only in memory and serialized to the requesting window once after rotation.
 struct RecoveryPhrase(Zeroizing<String>);
 impl Serialize for RecoveryPhrase {
@@ -140,15 +144,17 @@ impl Serialize for RecoveryPhrase {
 #[tauri::command] fn get_state(state: State<'_, Arc<Mutex<Backend>>>) -> UiState { state.lock().unwrap().snapshot() }
 
 #[tauri::command]
-async fn choose_repository(relocate_from: Option<PathBuf>, locale: Option<String>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<Option<UiState>, String> {
+async fn choose_repository(relocate_from: Option<PathBuf>, locale: Option<String>, state: State<'_, Arc<Mutex<Backend>>>, focus: State<'_, focus_lock::FocusLock>, window: tauri::WebviewWindow) -> Result<Option<UiState>, String> {
     let title = if relocate_from.is_some() {
         file_dialog_title(locale.as_deref(), "重新定位已有仓库", "Relocate Existing Vault")
     } else {
         file_dialog_title(locale.as_deref(), "选择保险箱仓库目录", "Choose Vault Folder")
     };
-    let Some(directory) = AsyncFileDialog::new().set_title(title).pick_folder().await else {
-        return Ok(None);
+    let directory = {
+        let _dialog = focus.file_dialog();
+        AsyncFileDialog::new().set_parent(&window).set_title(title).pick_folder().await
     };
+    let Some(directory) = directory else { return Ok(None) };
     let path = directory.path().to_path_buf();
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || switch_repository(&state, path, relocate_from.is_some(), relocate_from.as_deref()).map(Some))
@@ -165,6 +171,7 @@ async fn open_existing_repository(path: PathBuf, state: State<'_, Arc<Mutex<Back
 fn switch_repository(state: &Arc<Mutex<Backend>>, path: PathBuf, existing_only: bool, relocate_from: Option<&Path>) -> Result<UiState, String> {
     let path = fs::canonicalize(path).map_err(|_| "仓库目录不可用，请确认磁盘已连接".to_string())?;
     if !path.is_dir() { return Err("请选择一个仓库目录".into()); }
+    if vault_backup::is_archive(&path) { return Err("这是备份，请使用「从备份恢复」。".into()); }
     let markers = has_repository_markers(&path);
     let meta = if markers {
         Some(read_meta(&path).map_err(|_| "仓库元数据无法读取，请检查完整性和权限".to_string())?)
@@ -218,10 +225,12 @@ async fn forget_recent_repository(path: PathBuf, state: State<'_, Arc<Mutex<Back
 }
 
 #[tauri::command]
-async fn find_repositories(locale: Option<String>) -> Result<Option<RepositoryScan>, String> {
-    let Some(directory) = AsyncFileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择要查找 Stillbox 仓库的目录", "Choose Where to Search for Stillbox Vaults")).pick_folder().await else {
-        return Ok(None);
+async fn find_repositories(locale: Option<String>, focus: State<'_, focus_lock::FocusLock>, window: tauri::WebviewWindow) -> Result<Option<RepositoryScan>, String> {
+    let directory = {
+        let _dialog = focus.file_dialog();
+        AsyncFileDialog::new().set_parent(&window).set_title(file_dialog_title(locale.as_deref(), "选择要查找 Stillbox 仓库的目录", "Choose Where to Search for Stillbox Vaults")).pick_folder().await
     };
+    let Some(directory) = directory else { return Ok(None) };
     let root = directory.path().to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
         scan_repositories(&root, REPOSITORY_SCAN_DEPTH, REPOSITORY_SCAN_ENTRIES,
@@ -266,7 +275,7 @@ fn scan_repositories(root: &Path, depth_limit: usize, entry_limit: usize,
     let root_children = fs::read_dir(&root).map_err(|_| "无法读取选中的目录，请检查访问权限".to_string())?;
     let mut result = RepositoryScan { root: root.to_string_lossy().into_owned(),
         repositories: Vec::new(), partial: false, inaccessible: 0 };
-    if has_repository_markers(&root) {
+    if has_repository_markers(&root) && !vault_backup::is_archive(&root) {
         if let Some(path) = root.to_str() { result.repositories.push(path.to_owned()); }
     }
     let start = Instant::now();
@@ -293,6 +302,7 @@ fn scan_repositories(root: &Path, depth_limit: usize, entry_limit: usize,
         };
         if !metadata.is_dir() || is_alias(&metadata) || !same_volume(&root_metadata, &metadata) { continue; }
         if child_depth > depth_limit { result.partial = true; continue; }
+        if vault_backup::is_archive(&child) { continue; }
         if has_repository_markers(&child) {
             if let Some(path) = child.to_str() { result.repositories.push(path.to_owned()); }
         }
@@ -455,16 +465,35 @@ fn file_dialog_title(locale: Option<&str>, chinese: &'static str, english: &'sta
 }
 
 #[tauri::command]
-fn pick_files(locale: Option<String>) -> Vec<String> { FileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择要锁入的文件", "Choose Files to Import")).pick_files().unwrap_or_default().into_iter().map(|p| p.display().to_string()).collect() }
-#[tauri::command]
-fn pick_folder(locale: Option<String>) -> Option<String> { FileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择要锁入的文件夹", "Choose Folder to Import")).pick_folder().map(|p| p.display().to_string()) }
-#[tauri::command]
-fn pick_export_file(name: String, locale: Option<String>) -> Option<String> { FileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择恢复位置", "Choose Restore Location")).set_file_name(name).save_file().map(|p| p.display().to_string()) }
-#[tauri::command]
-fn pick_export_folder(locale: Option<String>) -> Option<String> { FileDialog::new().set_title(file_dialog_title(locale.as_deref(), "选择恢复目录", "Choose Restore Folder")).pick_folder().map(|p| p.display().to_string()) }
+async fn pick_files(locale: Option<String>, focus: State<'_, focus_lock::FocusLock>, window: tauri::WebviewWindow) -> Result<Vec<String>, String> {
+    let _dialog = focus.file_dialog();
+    Ok(AsyncFileDialog::new().set_parent(&window).set_title(file_dialog_title(locale.as_deref(), "选择要锁入的文件", "Choose Files to Import"))
+        .pick_files().await.unwrap_or_default().into_iter().map(|item| item.path().display().to_string()).collect())
+}
 
 #[tauri::command]
-async fn import_paths(paths: Vec<String>, parent: Option<String>, move_originals: Option<bool>, expected_repository: Option<PathBuf>, expected_private_view: Option<bool>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
+async fn pick_folder(locale: Option<String>, focus: State<'_, focus_lock::FocusLock>, window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    let _dialog = focus.file_dialog();
+    Ok(AsyncFileDialog::new().set_parent(&window).set_title(file_dialog_title(locale.as_deref(), "选择要锁入的文件夹", "Choose Folder to Import"))
+        .pick_folder().await.map(|item| item.path().display().to_string()))
+}
+
+#[tauri::command]
+async fn pick_export_file(name: String, locale: Option<String>, focus: State<'_, focus_lock::FocusLock>, window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    let _dialog = focus.file_dialog();
+    Ok(AsyncFileDialog::new().set_parent(&window).set_title(file_dialog_title(locale.as_deref(), "选择恢复位置", "Choose Restore Location")).set_file_name(name)
+        .save_file().await.map(|item| item.path().display().to_string()))
+}
+
+#[tauri::command]
+async fn pick_export_folder(locale: Option<String>, focus: State<'_, focus_lock::FocusLock>, window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    let _dialog = focus.file_dialog();
+    Ok(AsyncFileDialog::new().set_parent(&window).set_title(file_dialog_title(locale.as_deref(), "选择恢复目录", "Choose Restore Folder"))
+        .pick_folder().await.map(|item| item.path().display().to_string()))
+}
+
+#[tauri::command]
+async fn import_paths(paths: Vec<String>, parent: Option<String>, move_originals: Option<bool>, expected_repository: Option<PathBuf>, expected_private_view: Option<bool>, on_progress: tauri::ipc::Channel<transfer::TransferProgress>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
@@ -478,7 +507,7 @@ async fn import_paths(paths: Vec<String>, parent: Option<String>, move_originals
         let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?;
         if paths.is_empty() { return Ok(app.snapshot()); }
         let move_originals = move_originals.unwrap_or(false);
-        let report = file_operations::import_copies(&app.repository, &paths, parent, key, move_originals)
+        let report = file_operations::import_copies(&app.repository, &paths, parent, key, move_originals, &mut transfer::Progress::new(Some(on_progress)))
             .map_err(|e| format!("锁入失败，原件未被移动或删除：{e}"))?;
         app.index = Some(report.index);
         app.clear_messages();
@@ -497,7 +526,11 @@ async fn import_paths(paths: Vec<String>, parent: Option<String>, move_originals
 
 #[tauri::command]
 fn create_folder(name: String, parent: Option<String>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
-    let mut app = state.lock().unwrap(); let parent = app.resolve_directory(parent)?; app.clear_messages(); let clean = name.trim(); if clean.is_empty() { return Err("请输入文件夹名称".into()); } let mut index = app.index.clone().ok_or_else(|| "索引尚未加载".to_string())?;
+    let mut app = state.lock().unwrap(); let parent = app.resolve_directory(parent)?; app.clear_messages(); let clean = name.trim(); if clean.is_empty() { return Err("请输入文件夹名称".into()); } let _guard = lock_metadata(&app.repository)?;
+    let mut index = load_index(&app.repository, app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?)?;
+    if parent.as_deref().is_some_and(|id| id != PRIVATE_PARENT && !index.entries.iter().any(|entry| entry.id == id && entry.is_dir && belongs_to_private(&index, entry) == Some(app.private_view))) {
+        return Err("目标文件夹不在当前目录视图".into());
+    }
     if index.entries.iter().any(|e| e.parent == parent && e.name == clean) { return Err("当前目录已有同名项目".into()); }
     index.entries.push(VaultEntry { id: Uuid::new_v4().to_string(), name: clean.to_string(), parent, is_dir: true, size: 0, created_at: Local::now().to_rfc3339(), storage_name: None });
     save_index(&app.repository, &index, app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?)?;
@@ -507,10 +540,15 @@ fn create_folder(name: String, parent: Option<String>, state: State<'_, Arc<Mute
 #[tauri::command]
 fn move_entry(id: String, target_parent: Option<String>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
     let mut app = state.lock().unwrap(); app.clear_messages();
-    let mut index = app.index.clone().ok_or_else(|| "索引尚未加载".to_string())?;
-    let source = app.scoped_entry(&id).ok_or_else(|| "项目不存在".to_string())?.clone();
+    let key = app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?;
+    let _guard = lock_metadata(&app.repository)?;
+    let mut index = load_index(&app.repository, key)?;
+    let source = index.entries.iter().find(|entry| entry.id == id && id != PRIVATE_PARENT && belongs_to_private(&index, entry) == Some(app.private_view)).ok_or_else(|| "项目不存在".to_string())?.clone();
     let target_parent = app.resolve_directory(target_parent)?;
     if let Some(ref parent) = target_parent {
+        if parent != PRIVATE_PARENT && !index.entries.iter().any(|entry| &entry.id == parent && entry.is_dir && belongs_to_private(&index, entry) == Some(app.private_view)) {
+            return Err("目标文件夹不在当前目录视图".into());
+        }
         if collect_descendant_ids(&index, &source.id).contains(parent) { return Err("不能移动到自身或其子文件夹".into()); }
     }
     if index.entries.iter().any(|e| e.id != id && e.parent == target_parent && e.name == source.name) { return Err("目标文件夹已有同名项目".into()); }
@@ -577,21 +615,22 @@ fn change_entry_visibility(app: &mut Backend, id: &str, private: bool, expected_
 
 #[tauri::command]
 fn preview(id: String, state: State<'_, Arc<Mutex<Backend>>>) -> Result<PreviewResult, String> {
-    let app = state.lock().unwrap(); let entry = app.scoped_entry(&id).cloned().ok_or_else(|| "项目不存在".to_string())?; if entry.is_dir { return Ok(PreviewResult { kind: "folder".into(), content: String::new(), name: entry.name }); }
-    if is_video_name(&entry.name) { return Ok(PreviewResult { kind: "video".into(), content: "".into(), name: entry.name }); }
-    let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?; let storage = entry.storage_name.as_ref().ok_or_else(|| "存储映射缺失".to_string())?; let bytes = decrypt_file_to_memory(&app.repository.join("data").join(storage), key, 16 * 1024 * 1024)?;
-    if is_text_name(&entry.name) { Ok(PreviewResult { kind: "text".into(), content: String::from_utf8_lossy(&bytes).to_string(), name: entry.name }) } else if is_image_name(&entry.name) { let mime = if entry.name.to_ascii_lowercase().ends_with("png") { "image/png" } else if entry.name.to_ascii_lowercase().ends_with("webp") { "image/webp" } else if entry.name.to_ascii_lowercase().ends_with("avif") { "image/avif" } else { "image/jpeg" }; Ok(PreviewResult { kind: "image".into(), content: format!("data:{mime};base64,{}", BASE64.encode(bytes)), name: entry.name }) } else { Ok(PreviewResult { kind: "message".into(), content: format!("此文件类型暂不提供预览（{}）", format_size(entry.size)), name: entry.name }) }
+    let app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+    preview_formats::preview(&app, &id)
 }
 
 #[tauri::command]
-async fn export_entry(id: String, target: PathBuf, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
+async fn export_entry(id: String, target: PathBuf, expected_repository: PathBuf, expected_private_view: bool, on_progress: tauri::ipc::Channel<transfer::TransferProgress>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        if app.repository != expected_repository || app.private_view != expected_private_view {
+            return Err("目录视图或仓库已切换，请重新选择要恢复的项目".into());
+        }
         let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?;
         let index = app.index.as_ref().ok_or_else(|| "索引尚未加载".to_string())?;
         let entry = app.scoped_entry(&id).ok_or_else(|| "项目不存在".to_string())?;
-        file_operations::restore(&app.repository, index, entry, &target, key)?;
+        file_operations::restore_reporting(&app.repository, index, entry, &target, key, &mut transfer::Progress::new(Some(on_progress)))?;
         app.clear_messages();
         app.status = "已恢复到明文位置，请注意目标目录的访问权限".into();
         Ok(app.snapshot())
@@ -784,8 +823,11 @@ fn save_index(repo: &Path, index: &VaultIndex, key: &[u8; 32]) -> Result<(), Str
 fn load_index(repo: &Path, key: &[u8; 32]) -> Result<VaultIndex, String> { let mut plain = decrypt_blob(&fs::read(repo.join("index.dat")).map_err(|e| e.to_string())?, key, INDEX_MAGIC)?; let out = serde_json::from_slice(&plain).map_err(|e| e.to_string()); plain.zeroize(); out }
 
 
-fn encrypt_file(source: &Path, target: &Path, key: &[u8; 32]) -> Result<u64, String> { let mut reader = BufReader::new(File::open(source).map_err(|e| e.to_string())?); let mut writer = BufWriter::new(File::create(target).map_err(|e| e.to_string())?); writer.write_all(FILE_MAGIC).map_err(|e| e.to_string())?; let cipher = XChaCha20Poly1305::new(Key::from_slice(key)); let mut buffer = Zeroizing::new(vec![0u8; CHUNK_SIZE]); let mut total = 0; loop { let n = reader.read(&mut buffer).map_err(|e| e.to_string())?; if n == 0 { break; } let mut nonce = [0u8; 24]; fill_random(&mut nonce); let encrypted = cipher.encrypt(XNonce::from_slice(&nonce), &buffer[..n]).map_err(|e| e.to_string())?; writer.write_all(&(n as u32).to_le_bytes()).map_err(|e| e.to_string())?; writer.write_all(&nonce).map_err(|e| e.to_string())?; writer.write_all(&(encrypted.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?; writer.write_all(&encrypted).map_err(|e| e.to_string())?; total += n as u64; } writer.flush().map_err(|e| e.to_string())?; writer.into_inner().map_err(|e| e.to_string())?.sync_all().map_err(|e| e.to_string())?; Ok(total) }
-fn decrypt_file_to_memory(source: &Path, key: &[u8; 32], max_size: usize) -> Result<Vec<u8>, String> { let mut reader = BufReader::new(File::open(source).map_err(|e| e.to_string())?); let mut magic = [0u8; 8]; reader.read_exact(&mut magic).map_err(|e| e.to_string())?; if &magic != FILE_MAGIC { return Err("文件格式无效".into()); } let cipher = XChaCha20Poly1305::new(Key::from_slice(key)); let mut output = Vec::new(); loop { let mut len = [0u8; 4]; match reader.read_exact(&mut len) { Ok(()) => {}, Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => break, Err(e) => return Err(e.to_string()) }; let plain_len = u32::from_le_bytes(len) as usize; let mut nonce = [0u8; 24]; reader.read_exact(&mut nonce).map_err(|e| e.to_string())?; reader.read_exact(&mut len).map_err(|e| e.to_string())?; let cipher_len = u32::from_le_bytes(len) as usize; if plain_len > CHUNK_SIZE || cipher_len < plain_len || cipher_len > CHUNK_SIZE + 16 { return Err("文件块长度非法".into()); } let encrypted = { let mut b = vec![0u8; cipher_len]; reader.read_exact(&mut b).map_err(|e| e.to_string())?; b }; let plain = cipher.decrypt(XNonce::from_slice(&nonce), encrypted.as_ref()).map_err(|_| "文件认证失败或密钥错误".to_string())?; if plain.len() != plain_len || output.len().saturating_add(plain.len()) > max_size { return Err("文件过大或文件块校验失败".into()); } output.extend_from_slice(&plain); } Ok(output) }
+#[cfg(test)]
+fn encrypt_file(source: &Path, target: &Path, key: &[u8; 32]) -> Result<u64, String> {
+    encrypt_file_reporting(source, target, key, |_| {})
+}
+fn encrypt_file_reporting(source: &Path, target: &Path, key: &[u8; 32], mut written: impl FnMut(u64)) -> Result<u64, String> { let mut reader = BufReader::new(File::open(source).map_err(|e| e.to_string())?); let mut writer = BufWriter::new(File::create(target).map_err(|e| e.to_string())?); writer.write_all(FILE_MAGIC).map_err(|e| e.to_string())?; let cipher = XChaCha20Poly1305::new(Key::from_slice(key)); let mut buffer = Zeroizing::new(vec![0u8; CHUNK_SIZE]); let mut total = 0; loop { let n = reader.read(&mut buffer).map_err(|e| e.to_string())?; if n == 0 { break; } let mut nonce = [0u8; 24]; fill_random(&mut nonce); let encrypted = cipher.encrypt(XNonce::from_slice(&nonce), &buffer[..n]).map_err(|e| e.to_string())?; writer.write_all(&(n as u32).to_le_bytes()).map_err(|e| e.to_string())?; writer.write_all(&nonce).map_err(|e| e.to_string())?; writer.write_all(&(encrypted.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?; writer.write_all(&encrypted).map_err(|e| e.to_string())?; total += n as u64; written(n as u64); } writer.flush().map_err(|e| e.to_string())?; writer.into_inner().map_err(|e| e.to_string())?.sync_all().map_err(|e| e.to_string())?; Ok(total) }
 
 fn collect_descendant_ids(index: &VaultIndex, root: &str) -> Vec<String> { let mut ids = vec![root.to_string()]; let mut changed = true; while changed { changed = false; for e in &index.entries { if let Some(parent) = &e.parent { if ids.contains(parent) && !ids.contains(&e.id) { ids.push(e.id.clone()); changed = true; } } } } ids }
 fn belongs_to_private(index: &VaultIndex, entry: &VaultEntry) -> Option<bool> {
@@ -829,11 +871,7 @@ fn generate_recovery_code() -> Result<RecoveryPhrase, String> {
     let mnemonic = Mnemonic::from_entropy(&*entropy).map_err(|_| "无法生成恢复助记词".to_string())?;
     Ok(RecoveryPhrase(Zeroizing::new(mnemonic.to_string())))
 }
-fn is_text_name(name: &str) -> bool { matches!(Path::new(name).extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()).as_deref(), Some("txt"|"md"|"json"|"rs"|"log"|"toml"|"yaml"|"yml"|"xml"|"csv"|"html"|"css"|"js"|"ts"|"jsx"|"tsx"|"sql"|"ini"|"conf")) }
-fn is_video_name(name: &str) -> bool { matches!(Path::new(name).extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()).as_deref(), Some("mp4"|"webm")) }
 
-fn is_image_name(name: &str) -> bool { matches!(Path::new(name).extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()).as_deref(), Some("png"|"jpg"|"jpeg"|"webp"|"avif")) }
-fn format_size(size: u64) -> String { if size < 1024 { format!("{size} B") } else if size < 1024*1024 { format!("{:.1} KB", size as f64/1024.0) } else if size < 1024*1024*1024 { format!("{:.1} MB", size as f64/1024.0/1024.0) } else { format!("{:.1} GB", size as f64/1024.0/1024.0/1024.0) } }
 
 
 const VIDEO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -842,9 +880,7 @@ type ChunkOffsets = Arc<Vec<(u64, u64, u32)>>;
 fn video_meta(app: &Backend, id: &str) -> Option<(u64, &'static str, PathBuf)> {
     if app.key.is_none() { return None; }
     let entry = app.scoped_entry(id).filter(|entry| !entry.is_dir)?;
-    let ext = Path::new(&entry.name).extension()?.to_str()?;
-    let mime = if ext.eq_ignore_ascii_case("mp4") { "video/mp4" }
-        else if ext.eq_ignore_ascii_case("webm") { "video/webm" } else { return None };
+    let mime = preview_formats::video_mime(&entry.name)?;
     let storage = Uuid::parse_str(entry.storage_name.as_ref()?).ok()?.to_string();
     Some((entry.size, mime, app.repository.join("data").join(storage)))
 }
@@ -1076,13 +1112,39 @@ fn close_video_url(url: String, state: State<'_, Arc<Mutex<Backend>>>) {
     }
 }
 
+#[tauri::command]
+async fn pick_backup_directory(source: bool, locale: Option<String>, focus: State<'_, focus_lock::FocusLock>, window: tauri::WebviewWindow) -> Result<Option<PathBuf>, String> {
+    let _dialog = focus.file_dialog();
+    let title = if source { file_dialog_title(locale.as_deref(), "选择 Stillbox 备份文件夹", "Choose a Stillbox Backup Folder") }
+        else { file_dialog_title(locale.as_deref(), "选择新仓库或备份的存放位置", "Choose Where to Save the Vault or Backup") };
+    Ok(AsyncFileDialog::new().set_parent(&window).set_title(title).pick_folder().await.map(|item| item.path().to_path_buf()))
+}
+
+#[tauri::command]
+async fn backup_vault(parent: PathBuf, expected_repository: PathBuf, on_progress: tauri::ipc::Channel<transfer::TransferProgress>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<PathBuf, String> {
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = shared.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        if app.repository != expected_repository { return Err("当前仓库已切换，请重新选择备份位置".into()); }
+        let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?;
+        vault_backup::create(&app.repository, &parent, key, &mut transfer::Progress::new(Some(on_progress)))
+    }).await.map_err(|_| "未能完成保险箱备份".to_string())?
+}
+
+#[tauri::command]
+async fn restore_vault_backup(source: PathBuf, parent: PathBuf, on_progress: tauri::ipc::Channel<transfer::TransferProgress>) -> Result<PathBuf, String> {
+    tauri::async_runtime::spawn_blocking(move || vault_backup::restore(&source, &parent, &mut transfer::Progress::new(Some(on_progress))))
+        .await.map_err(|_| "未能从备份创建新仓库".to_string())?
+}
+
 fn main() {
-    tauri::Builder::default().manage(Arc::new(Mutex::new(Backend::new())))
+    tauri::Builder::default().manage(Arc::new(Mutex::new(Backend::new()))).manage(focus_lock::FocusLock::default())
         .setup(|app| {
-            app_preferences::apply_saved_theme(app.handle());
+            app_preferences::apply_saved_preferences(app.handle());
+            focus_lock::observe(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![app_preferences::get_app_preferences, app_preferences::save_app_preferences, app_preferences::save_app_language, app_preferences::save_app_theme, get_state, choose_repository, list_recent_repositories, forget_recent_repository, find_repositories, open_existing_repository, initialize_vault, finish_setup, unlock, recover_password, change_password, regenerate_recovery_key, lock, set_private_view, pick_files, pick_folder, pick_export_file, pick_export_folder, import_paths, create_folder, move_entry, set_entry_private, preview, export_entry, delete_entry, get_video_url, close_video_url])
+        .invoke_handler(tauri::generate_handler![app_preferences::get_app_preferences, app_preferences::save_app_preferences, app_preferences::save_app_language, app_preferences::save_app_theme, app_preferences::save_focus_lock, get_state, choose_repository, list_recent_repositories, forget_recent_repository, find_repositories, open_existing_repository, initialize_vault, finish_setup, unlock, recover_password, change_password, regenerate_recovery_key, lock, set_private_view, pick_files, pick_folder, pick_export_file, pick_export_folder, import_paths, pick_backup_directory, backup_vault, restore_vault_backup, create_folder, move_entry, set_entry_private, preview, export_entry, delete_entry, get_video_url, close_video_url])
         .run(tauri::generate_context!()).expect("启动 Stillbox 失败");
 }
 
@@ -1383,7 +1445,7 @@ mod private_directory_tests {
         app.switch_directory_view(true).unwrap();
         let key = app.key.as_ref().unwrap();
         let parent = app.resolve_directory(None).unwrap();
-        let imported = file_operations::import_copies(&app.repository, &[source.display().to_string()], parent, key, false).unwrap();
+        let imported = file_operations::import_copies(&app.repository, &[source.display().to_string()], parent, key, false, &mut transfer::Progress::new(None)).unwrap();
         app.index = Some(imported.index);
         assert!(app.snapshot().entries.iter().any(|entry| entry.name == "fixture.txt" && entry.parent.is_none()));
         app.switch_directory_view(false).unwrap();

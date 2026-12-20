@@ -1,6 +1,6 @@
 import { useI18n } from '../lib/i18n'
 import { Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, SyntheticEvent } from 'react'
 import { Button } from './ui/button'
 
@@ -12,13 +12,20 @@ function formatTime(seconds: number) {
   return hours ? hours + ':' + String(minutes).padStart(2, '0') + ':' + remainder : minutes + ':' + remainder
 }
 
-const initialMedia = { duration: 0, time: 0, paused: true, ended: false, volume: 1, muted: false, status: '正在读取视频…', failed: false }
+const initialMedia = { duration: 0, time: 0, paused: true, ended: false, volume: 0, muted: true, status: '正在读取视频…', failed: false }
 const trackFill = (percent: number) => ({ '--track-fill': percent + '%' }) as CSSProperties
 
 export function VideoControls({ src }: { src: string }) {
   const { t } = useI18n()
   const player = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
+  const attachVideo = useCallback((element: HTMLVideoElement | null) => {
+    video.current = element
+    if (!element) return
+    // Apply before playback, and don't inherit the previous preview's volume.
+    element.muted = true
+    element.volume = 0
+  }, [])
   const progress = useRef<HTMLInputElement>(null)
   const isScrubbing = useRef(false)
   const [scrubTime, setScrubTime] = useState<number | null>(null)
@@ -127,7 +134,7 @@ export function VideoControls({ src }: { src: string }) {
   return (
     <div ref={player} role="group" aria-label={t("视频播放器")} className={'vault-video' + (expanded ? ' vault-video-expanded' : '')}>
       <div className="vault-video-stage">
-        <video ref={video} playsInline preload="metadata" src={src}
+        <video ref={attachVideo} muted playsInline preload="metadata" src={src}
           onLoadStart={sync} onLoadedMetadata={sync} onDurationChange={sync} onTimeUpdate={sync}
           onPlay={sync} onPlaying={sync} onPause={sync} onWaiting={sync} onCanPlay={sync}
           onSeeking={sync} onSeeked={sync} onEnded={sync} onVolumeChange={sync} onError={sync} />
@@ -162,7 +169,7 @@ export function VideoControls({ src }: { src: string }) {
               aria-label={t("静音")} aria-pressed={silent} onClick={() => {
                 const el = video.current
                 if (!el) return
-                if (el.volume === 0) el.volume = 0.5
+                if (el.volume === 0) el.volume = 0.25
                 el.muted = !silent
               }}>
               {silent ? <VolumeX size={16} /> : <Volume2 size={16} />}

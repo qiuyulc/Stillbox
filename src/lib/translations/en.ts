@@ -130,6 +130,10 @@ const entries = `
 锁入会创建加密副本。你可以保留原件，或在锁入成功后移到废纸篓。|Importing creates encrypted copies. Keep the originals or move them to the Trash after import succeeds.
 文件夹|Folder
 打开 {0}|Open {0}
+查看 {0} 的文件信息|View file details for {0}
+信息|Info
+此文件类型不支持预览，可以恢复到明文位置后打开。|This file type cannot be previewed. Restore an unencrypted copy to open it.
+文件超过内存预览的大小上限，可以恢复到明文位置后打开。|This file is too large to preview in memory. Restore an unencrypted copy to open it.
 预览 {0}|Preview {0}
 打开|Open
 没有匹配的文件|No matching files
@@ -221,6 +225,47 @@ const entries = `
 锁入文件夹|Import Folder
 已解锁 · 密钥仅在内存中使用|Unlocked · Keys are kept in memory
 管理应用偏好与当前仓库的安全设置。|Manage application preferences and security for the current vault.
+未能从备份创建新仓库|Could not create a new vault from backup
+未能完成保险箱备份|Could not back up the vault
+当前仓库已切换，请重新选择备份位置|The vault changed. Choose the backup location again.
+备份目录不可用|The backup folder is unavailable
+备份中的文件编号无效|A file ID in the backup is invalid
+备份数据目录无效|The backup data folder is invalid
+备份数据目录缺失|The backup data folder is missing
+请选择仓库和备份之外的目标目录|Choose a destination outside existing vaults and backups
+备份或恢复的目标目录不可用|The destination folder is unavailable
+备份不支持链接或特殊文件|Links and special files are not allowed in backups
+备份所需文件缺失或不可读取|A file required for the backup is missing or unreadable
+备份文件校验失败，未创建新仓库|A backup file failed its integrity check. No vault was created.
+备份文件大小不符或读取失败|A backup file has the wrong size or could not be read
+不支持这个备份版本|This backup version is unsupported
+备份清单损坏或不完整|The backup manifest is damaged or incomplete
+请选择由 Stillbox 创建的备份文件夹|Choose a backup folder created by Stillbox
+目录视图或仓库已切换，请重新选择要恢复的项目|The vault or directory view changed. Select the item to restore again.
+本次操作会保留原件。|This operation keeps the originals.
+加密副本保存前，原件不会移动。|Originals will only be moved after the encrypted copies are saved.
+仓库里的加密原件不会改变。|The original encrypted copy stays unchanged.
+备份保持加密，不改变原仓库。|The backup remains encrypted. The source vault stays unchanged.
+正在从备份复制加密仓库…|Copying encrypted vault from backup…
+正在保存加密仓库…|Saving encrypted vault…
+正在校验备份文件…|Verifying backup file…
+正在复制加密仓库…|Copying encrypted vault…
+正在保存恢复结果…|Saving restored files…
+正在校验并恢复文件…|Verifying and restoring file…
+正在准备恢复文件…|Preparing file restore…
+副本已保存，正在处理原件…|Copies saved. Handling originals…
+正在保存仓库索引…|Saving vault index…
+正在校验加密副本…|Verifying encrypted copy…
+正在创建加密副本…|Creating encrypted copy…
+正在准备锁入…|Preparing import…
+这是备份，请使用「从备份恢复」。|This is a backup. Choose Restore from Backup instead.
+已创建新仓库，请使用备份时的密码解锁。|Your new vault is ready. Unlock it with the password in use when the backup was created.
+先选备份，再选新仓库的存放位置；不会覆盖现有仓库。|Choose the backup, then the location for a new vault. Existing vaults will not be overwritten.
+从备份恢复|Restore from Backup
+加密备份已保存：|Encrypted backup saved:
+请保留备份时的密码和助记词；之后在原仓库内的重置不会改变这份备份。|Keep the password and recovery phrase from the time of backup. Changes to the source vault will not update this copy.
+备份整个加密仓库，包括私密目录|Back up the entire encrypted vault, including the Private Folder
+备份保险箱|Back Up Vault
 应用设置|App Preferences
 快捷键|Keyboard Shortcuts
 以下设置只影响这个仓库。|These settings apply only to this vault.
@@ -232,6 +277,15 @@ const entries = `
 暗色|Dark
 亮色|Light
 无法保存主题，原设置未变。|Could not save the theme. Your previous setting is unchanged.
+失焦自动锁定|Lock When Away
+切换到其他窗口后计时，返回时取消。|Starts when you leave the window and cancels when you return.
+不自动锁定|Never
+10 秒后|After 10 seconds
+30 秒后|After 30 seconds
+1 分钟后|After 1 minute
+5 分钟后|After 5 minutes
+无法保存自动锁定设置，原设置未变。|Could not save the auto-lock setting. The previous setting is unchanged.
+离开窗口过久，保险箱已自动锁定|Your vault locked automatically while you were away.
 界面语言|Language
 跟随系统|Follow System
 无法保存语言设置，原设置未变。|Could not save the language. Your previous setting is unchanged.

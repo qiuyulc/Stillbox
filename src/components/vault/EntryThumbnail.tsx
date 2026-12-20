@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { FileImage, FileVideo } from 'lucide-react'
+import { previewKind } from '../../lib/preview-formats'
 import { vaultApi } from '../../lib/vault-api'
 import type { Entry } from '../../lib/vault-api'
 
@@ -41,10 +42,10 @@ function captureFrame(media: HTMLImageElement | HTMLVideoElement) {
 }
 
 export function EntryThumbnail({ entry, fallback }: { entry: Entry; fallback: ReactNode }) {
-  const { id, name, size, is_dir } = entry
-  const ext = name.split('.').pop()?.toLowerCase() ?? ''
-  const video = !is_dir && (ext === 'mp4' || ext === 'webm')
-  const image = !is_dir && /^(png|jpe?g|webp|avif)$/.test(ext)
+  const { id, size } = entry
+  const kind = previewKind(entry)
+  const video = kind === 'video'
+  const image = kind === 'image'
   const [src, setSrc] = useState('')
 
   useEffect(() => {

@@ -1,7 +1,8 @@
 use super::{
-    encrypt_file, has_repository_markers, is_alias, load_index, lock_metadata, same_volume,
+    encrypt_file_reporting, has_repository_markers, is_alias, load_index, lock_metadata, same_volume,
     save_index, VaultEntry, VaultIndex, CHUNK_SIZE, FILE_MAGIC, PRIVATE_PARENT,
 };
+use super::transfer::Progress;
 use chacha20poly1305::{
     aead::{Aead, KeyInit},
     Key, XChaCha20Poly1305, XNonce,
@@ -36,15 +37,18 @@ pub(super) fn import_copies(
     parent: Option<String>,
     key: &[u8; 32],
     move_originals: bool,
+    progress: &mut Progress,
 ) -> Result<ImportReport, String> {
+    progress.stage("preparingImport", None, None);
     let _guard = lock_metadata(repository)?;
     let prior = load_index(repository, key)?;
     let (index, originals) =
-        import_transaction(repository, sources, parent, key, prior, |index| {
+        import_transaction_reporting(repository, sources, parent, key, prior, progress, |index| {
             save_index(repository, index, key)
         })?;
     // Moving originals is strictly post-commit. Errors here leave the committed copy usable.
     let (moved, skipped) = if move_originals {
+        progress.stage("trashingOriginals", None, None);
         move_verified_originals(repository, &index, &originals, key, trash_original)
     } else {
         (0, Vec::new())
@@ -63,15 +67,24 @@ fn import_verified(
     parent: Option<String>,
     key: &[u8; 32],
 ) -> Result<VaultIndex, String> {
-    import_copies(repository, sources, parent, key, false).map(|report| report.index)
+    import_copies(repository, sources, parent, key, false, &mut Progress::new(None)).map(|report| report.index)
 }
 
+#[cfg(test)]
 fn import_transaction(
+    repository: &Path, sources: &[String], parent: Option<String>, key: &[u8; 32], index: VaultIndex,
+    commit: impl FnOnce(&VaultIndex) -> Result<(), String>,
+) -> Result<(VaultIndex, Vec<Original>), String> {
+    import_transaction_reporting(repository, sources, parent, key, index, &mut Progress::new(None), commit)
+}
+
+fn import_transaction_reporting(
     repository: &Path,
     sources: &[String],
     parent: Option<String>,
     key: &[u8; 32],
     mut index: VaultIndex,
+    progress: &mut Progress,
     commit: impl FnOnce(&VaultIndex) -> Result<(), String>,
 ) -> Result<(VaultIndex, Vec<Original>), String> {
     if let Some(parent) = &parent {
@@ -126,6 +139,7 @@ fn import_transaction(
             staged.path(),
             key,
             0,
+            progress,
         )?;
         originals.push(Original {
             path: canonical,
@@ -134,6 +148,7 @@ fn import_transaction(
         });
     }
 
+    progress.stage("finishingImport", None, None);
     let mut published = PublishedBlobs {
         paths: Vec::new(),
         keep: false,
@@ -308,6 +323,7 @@ fn verify_tree_contents(
             &repository.join("data").join(storage),
             key,
             entry.size,
+            &mut Progress::new(None),
         )
         .map_err(|_| "原文件和保存的副本不一致，或无法再次校验".to_string())?;
     } else {
@@ -342,6 +358,7 @@ fn collect(
     staged: &Path,
     key: &[u8; 32],
     depth: usize,
+    progress: &mut Progress,
 ) -> Result<(), String> {
     if depth > MAX_TREE_DEPTH {
         return Err("文件夹层级太深，请拆分后重试".into());
@@ -390,13 +407,16 @@ fn collect(
                 staged,
                 key,
                 depth + 1,
+                progress,
             )?;
         }
     } else if metadata.is_file() {
         let storage = Uuid::new_v4().to_string();
         let blob = staged.join(&storage);
-        let size = encrypt_file(source, &blob, key)?;
-        verify_copy(source, &blob, key, size)?;
+        progress.stage("encrypting", Some(&name), Some(metadata.len()));
+        let size = encrypt_file_reporting(source, &blob, key, |bytes| progress.advance(bytes))?;
+        progress.stage("verifyingImport", Some(&name), Some(size));
+        verify_copy(source, &blob, key, size, progress)?;
         index.entries.push(VaultEntry {
             id,
             name,
@@ -412,7 +432,7 @@ fn collect(
     Ok(())
 }
 
-fn verify_copy(source: &Path, encrypted: &Path, key: &[u8; 32], size: u64) -> Result<(), String> {
+fn verify_copy(source: &Path, encrypted: &Path, key: &[u8; 32], size: u64, progress: &mut Progress) -> Result<(), String> {
     let mut plain = BufReader::new(File::open(source).map_err(|e| e.to_string())?);
     let mut expected = Zeroizing::new(vec![0u8; CHUNK_SIZE]);
     read_verified_chunks(encrypted, key, size, |chunk| {
@@ -422,6 +442,7 @@ fn verify_copy(source: &Path, encrypted: &Path, key: &[u8; 32], size: u64) -> Re
         if expected[..chunk.len()] != *chunk {
             return Err("锁入校验失败，原件仍然保留".into());
         }
+        progress.advance(chunk.len() as u64);
         Ok(())
     })?;
     if plain.read(&mut expected[..1]).map_err(|e| e.to_string())? != 0 {
@@ -430,13 +451,20 @@ fn verify_copy(source: &Path, encrypted: &Path, key: &[u8; 32], size: u64) -> Re
     Ok(())
 }
 
-pub(super) fn restore(
+#[cfg(test)]
+pub(super) fn restore(repository: &Path, index: &VaultIndex, entry: &VaultEntry, target: &Path, key: &[u8; 32]) -> Result<(), String> {
+    restore_reporting(repository, index, entry, target, key, &mut Progress::new(None))
+}
+
+pub(super) fn restore_reporting(
     repository: &Path,
     index: &VaultIndex,
     entry: &VaultEntry,
     target: &Path,
     key: &[u8; 32],
+    progress: &mut Progress,
 ) -> Result<(), String> {
+    progress.stage("preparingRestore", None, None);
     let repo = fs::canonicalize(repository).map_err(|e| e.to_string())?;
     let target_name = target
         .file_name()
@@ -461,7 +489,8 @@ pub(super) fn restore(
         .tempdir_in(&parent)
         .map_err(|e| format!("无法准备临时恢复目录：{e}"))?;
     let payload = stage.path().join("output");
-    restore_entry(&repo, index, entry, &payload, key, 0)?;
+    restore_entry(&repo, index, entry, &payload, key, 0, progress)?;
+    progress.stage("finishingRestore", None, None);
     rename_noreplace(&payload, &target).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists || fs::symlink_metadata(&target).is_ok() {
             "恢复位置已有同名项目，未覆盖。请选择其他位置或改名".into()
@@ -491,6 +520,7 @@ fn restore_entry(
     stage: &Path,
     key: &[u8; 32],
     depth: usize,
+    progress: &mut Progress,
 ) -> Result<(), String> {
     if depth > MAX_TREE_DEPTH {
         return Err("文件夹层级过深或结构异常，无法恢复".into());
@@ -509,7 +539,7 @@ fn restore_entry(
             .filter(|child| child.parent.as_ref() == Some(&entry.id))
         {
             check_restore_name(&child.name)?;
-            restore_entry(repo, index, child, &stage.join(&child.name), key, depth + 1)?;
+            restore_entry(repo, index, child, &stage.join(&child.name), key, depth + 1, progress)?;
         }
         sync_directory(stage);
     } else {
@@ -526,8 +556,11 @@ fn restore_entry(
             options.mode(0o600);
         }
         let mut writer = BufWriter::new(options.open(stage).map_err(|e| e.to_string())?);
+        progress.stage("restoringFile", Some(&entry.name), Some(entry.size));
         read_verified_chunks(&repo.join("data").join(storage), key, entry.size, |chunk| {
-            writer.write_all(chunk).map_err(|e| e.to_string())
+            writer.write_all(chunk).map_err(|e| e.to_string())?;
+            progress.advance(chunk.len() as u64);
+            Ok(())
         })?;
         writer
             .flush()
@@ -537,7 +570,7 @@ fn restore_entry(
     Ok(())
 }
 
-fn read_verified_chunks(
+pub(super) fn read_verified_chunks(
     path: &Path,
     key: &[u8; 32],
     expected_size: u64,
@@ -599,13 +632,13 @@ fn read_verified_chunks(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn rename_noreplace(source: &Path, target: &Path) -> io::Result<()> {
+pub(super) fn rename_noreplace(source: &Path, target: &Path) -> io::Result<()> {
     use rustix::fs::{renameat_with, RenameFlags, CWD};
     renameat_with(CWD, source, CWD, target, RenameFlags::NOREPLACE).map_err(Into::into)
 }
 
 #[cfg(windows)]
-fn rename_noreplace(source: &Path, target: &Path) -> io::Result<()> {
+pub(super) fn rename_noreplace(source: &Path, target: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
     let source = source
@@ -626,7 +659,7 @@ fn rename_noreplace(source: &Path, target: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-fn rename_noreplace(_source: &Path, _target: &Path) -> io::Result<()> {
+pub(super) fn rename_noreplace(_source: &Path, _target: &Path) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
         "安全保存暂不支持该平台",

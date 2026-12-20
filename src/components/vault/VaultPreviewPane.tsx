@@ -2,6 +2,7 @@ import { useI18n } from '../../lib/i18n'
 import { useEffect, useState } from 'react'
 import { FileText, Folder, FolderLock, FolderOutput, Info, LockKeyhole, X } from 'lucide-react'
 import type { PreviewState } from '../../hooks/useVaultWorkspace'
+import { previewKind } from '../../lib/preview-formats'
 import { formatFileSize } from '../../lib/format-file-size'
 import { vaultApi } from '../../lib/vault-api'
 import type { Entry } from '../../lib/vault-api'
@@ -49,6 +50,10 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
 }) {
   const { t, message, locale } = useI18n()
   const isInfo = preview.kind === 'info'
+  const capability = previewKind(entry)
+  const unavailableReason = capability === 'unsupported'
+    ? t("此文件类型不支持预览，可以恢复到明文位置后打开。")
+    : capability === 'tooLarge' ? t("文件超过内存预览的大小上限，可以恢复到明文位置后打开。") : ''
   return <section className="card viewer vault-work-pane" aria-label={isInfo ? t("文件信息") : t("内存预览")}
     onKeyDown={event => {
       if (event.key === 'Escape' && !document.fullscreenElement &&
@@ -74,10 +79,11 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
           <dt>{t("创建时间")}</dt><dd>{entry.created_at ? new Date(entry.created_at).toLocaleString(locale) : '—'}</dd>
           <dt>{t("状态")}</dt><dd>{t("已加密，安全存储")}</dd>
         </dl>
+        {unavailableReason && <p className="entry-preview-hint">{unavailableReason}</p>}
         <div className="entry-actions">
           {entry.is_dir ? <Button variant="vault" onClick={openFolder}>{t("打开文件夹")}</Button>
             : <>
-              <Button variant="vault" className="primary" onClick={openPreview}>{t("预览")}</Button>
+              {!unavailableReason && <Button variant="vault" className="primary" onClick={openPreview}>{t("预览")}</Button>}
               <Button variant="vault" onClick={restore}>{t("恢复到明文位置")}</Button>
             </>}
           <Button variant="vault" className="entry-privacy-action" disabled={busy} onClick={changePrivacy}>

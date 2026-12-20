@@ -5,7 +5,8 @@ import type { ShortcutBindings } from '../lib/vault-shortcuts'
 import type { LanguagePreference } from '../lib/locales'
 
 export type AppTheme = 'dark' | 'light' | 'system'
-type AppPreferences = { shortcuts: ShortcutBindings | null; language: LanguagePreference; theme: AppTheme }
+export type FocusLockDelay = 'off' | '10s' | '30s' | '1m' | '5m'
+type AppPreferences = { shortcuts: ShortcutBindings | null; language: LanguagePreference; theme: AppTheme; focusLock: FocusLockDelay }
 
 const save = (shortcuts: ShortcutBindings, onlyIfMissing: boolean) =>
   invoke<AppPreferences>('save_app_preferences', { shortcuts, onlyIfMissing })
@@ -20,6 +21,7 @@ export function useAppPreferences() {
   const [bindings, setBindings] = useState(() => readLegacyShortcuts() ?? defaultShortcuts)
   const [language, setLanguage] = useState<LanguagePreference>('system')
   const [theme, setTheme] = useState<AppTheme>('dark')
+  const [focusLock, setFocusLock] = useState<FocusLockDelay>('30s')
   useLayoutEffect(() => {
     const root = document.documentElement
     if (theme !== 'system') {
@@ -49,6 +51,7 @@ export function useAppPreferences() {
         if (!active) return
         setLanguage(stored.language)
         setTheme(stored.theme ?? 'dark')
+        setFocusLock(stored.focusLock ?? '30s')
         if (stored.shortcuts) setBindings(stored.shortcuts)
       },
       () => { if (active) setLoadError('未能读取应用配置，暂用现有快捷键。重新保存可更新本机配置。') },
@@ -74,5 +77,11 @@ export function useAppPreferences() {
     setLoadError('')
   }
 
-  return { bindings, language, theme, loading, loadError, update, updateLanguage, updateTheme }
+  async function updateFocusLock(delay: FocusLockDelay) {
+    const stored = await invoke<AppPreferences>('save_focus_lock', { delay })
+    setFocusLock(stored.focusLock)
+    setLoadError('')
+  }
+
+  return { bindings, language, theme, focusLock, loading, loadError, update, updateLanguage, updateTheme, updateFocusLock }
 }

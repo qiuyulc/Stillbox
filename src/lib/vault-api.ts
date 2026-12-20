@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 
 export type Entry = {
   id: string
@@ -25,6 +25,15 @@ export type RecoveryInput = PasswordInput & { recovery: string }
 export type PasswordChange = PasswordInput & { current: string }
 export type FolderId = string | null
 export type Preview = { kind: 'text' | 'image' | 'video' | 'message' | 'folder'; content: string; name: string }
+export type TransferUpdate = {
+  phase: 'preparingImport' | 'encrypting' | 'verifyingImport' | 'finishingImport' | 'trashingOriginals' |
+    'preparingRestore' | 'restoringFile' | 'finishingRestore' | 'copyingBackup' | 'verifyingBackup' | 'finishingBackup' | 'restoringBackup'
+  name: string | null
+  completed: number
+  total: number | null
+}
+type ProgressHandler = (update: TransferUpdate) => void
+
 export type RecentRepository = { path: string; available: boolean }
 export type RepositoryScan = { root: string; repositories: string[]; partial: boolean; inaccessible: number }
 
@@ -51,9 +60,15 @@ export const vaultApi = {
   findRepositories: () => invoke<RepositoryScan | null>('find_repositories', { locale: fileDialogLocale }),
   pickFiles: () => invoke<string[]>('pick_files', { locale: fileDialogLocale }),
   pickFolder: () => invoke<string | null>('pick_folder', { locale: fileDialogLocale }),
-  import: (paths: string[], parent: FolderId, moveOriginals: boolean, expectedRepository: string, expectedPrivateView: boolean) =>
-    invoke<VaultState>('import_paths', { paths, parent, moveOriginals, expectedRepository, expectedPrivateView }),
-  export: (id: string, target: string) => invoke<VaultState>('export_entry', { id, target }),
+  import: (paths: string[], parent: FolderId, moveOriginals: boolean, expectedRepository: string, expectedPrivateView: boolean, progress: ProgressHandler) =>
+    invoke<VaultState>('import_paths', { paths, parent, moveOriginals, expectedRepository, expectedPrivateView, onProgress: new Channel(progress) }),
+  export: (id: string, target: string, expectedRepository: string, expectedPrivateView: boolean, progress: ProgressHandler) =>
+    invoke<VaultState>('export_entry', { id, target, expectedRepository, expectedPrivateView, onProgress: new Channel(progress) }),
+  pickBackupDirectory: (source: boolean) => invoke<string | null>('pick_backup_directory', { source, locale: fileDialogLocale }),
+  backupVault: (parent: string, expectedRepository: string, progress: ProgressHandler) =>
+    invoke<string>('backup_vault', { parent, expectedRepository, onProgress: new Channel(progress) }),
+  restoreVaultBackup: (source: string, parent: string, progress: ProgressHandler) =>
+    invoke<string>('restore_vault_backup', { source, parent, onProgress: new Channel(progress) }),
   pickExportFolder: () => invoke<string | null>('pick_export_folder', { locale: fileDialogLocale }),
   pickExportFile: (name: string) => invoke<string | null>('pick_export_file', { name, locale: fileDialogLocale }),
   delete: (id: string, expectedRepository: string, expectedIds: string[]) =>

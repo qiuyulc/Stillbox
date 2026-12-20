@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { I18nProvider } from './lib/i18n'
@@ -40,14 +41,16 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
   const runSessionAction = useCallback(async (action: () => Promise<VaultState>, propagateError = false) => {
     if (pending.current) return null
     pending.current = true
-    revision.current++
+    const request = ++revision.current
     setBusy(true)
     setError('')
     try {
       const next = await action()
+      if (request !== revision.current) return null
       setState(next)
       return next
     } catch (reason) {
+      if (request !== revision.current) return null
       if (propagateError) throw reason
       setError(errorMessage(reason))
       return null
@@ -55,6 +58,18 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
       pending.current = false
       setBusy(false)
     }
+  }, [])
+
+  useEffect(() => {
+    let disposed = false
+    const subscription = listen<VaultState>('vault-focus-locked', ({ payload }) => {
+      if (disposed || payload.unlocked || payload.screen !== 'login') return
+      revision.current++
+      setRepositoryPicker(false)
+      setError('')
+      setState(payload)
+    }).catch(() => undefined)
+    return () => { disposed = true; void subscription.then(unlisten => unlisten?.()) }
   }, [])
 
   useEffect(() => { void runSessionAction(vaultApi.state) }, [runSessionAction])
@@ -102,7 +117,7 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
   return <>
     <Routes>
       <Route path="/login" element={screen === 'login' ? (
-        <LoginPage key={state.repository} error={message} busy={busy}
+        <LoginPage key={state.repository} error={message} status={state.status} busy={busy}
           languageControl={<LanguageSelector value={preferences.language}
             update={preferences.updateLanguage} loading={preferences.loading} />}
           onUnlock={password => { void runSessionAction(() => vaultApi.unlock(password)) }}
@@ -135,6 +150,15 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
       onClose={() => setRepositoryPicker(false)} listRecent={vaultApi.listRecentRepositories}
       scan={vaultApi.findRepositories} choose={path => changeRepository(() => vaultApi.chooseRepository(path))}
       forget={vaultApi.forgetRecentRepository}
-      open={path => changeRepository(() => vaultApi.openRepository(path))} />}
+      open={path => changeRepository(() => vaultApi.openRepository(path))}
+      restore={async (source, parent, progress) => {
+        const before = revision.current
+        const path = await vaultApi.restoreVaultBackup(source, parent, progress)
+        if (revision.current !== before) return false
+        return changeRepository(async () => {
+          const restored = await vaultApi.openRepository(path)
+          return { ...restored, status: '已创建新仓库，请使用备份时的密码解锁。' }
+        })
+      }} />}
   </>
 }
