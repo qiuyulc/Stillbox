@@ -60,10 +60,10 @@ export const vaultApi = {
     invoke<VaultState>('delete_entry', { id, expectedRepository, expectedIds }),
   createFolder: (name: string, parent: FolderId) => invoke<VaultState>('create_folder', { name, parent }),
   move: (id: string, targetParent: FolderId) => invoke<VaultState>('move_entry', { id, targetParent }),
-  setFilePrivate: (id: string, privateView: boolean, expectedRepository: string) =>
-    invoke<VaultState>('set_file_private', { id, private: privateView, expectedRepository }),
+  setEntryPrivate: (id: string, privateView: boolean, expectedRepository: string, expectedIds?: string[]) =>
+    invoke<VaultState>('set_entry_private', { id, private: privateView, expectedRepository, expectedIds }),
   preview: (id: string) => invoke<Preview>('preview', { id }),
-  openVideo: (id: string) => invoke<string>('get_video_url', { id }),
+  openVideo: (id: string, thumbnail = false) => invoke<string>('get_video_url', { id, thumbnail }),
   closeVideo: (url: string) => invoke<void>('close_video_url', { url }),
 }
 

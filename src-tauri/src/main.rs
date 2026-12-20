@@ -520,40 +520,58 @@ fn move_entry(id: String, target_parent: Option<String>, state: State<'_, Arc<Mu
 }
 
 #[tauri::command]
-async fn set_file_private(id: String, private: bool, expected_repository: PathBuf,
+async fn set_entry_private(id: String, private: bool, expected_repository: PathBuf, expected_ids: Option<Vec<String>>,
     state: State<'_, Arc<Mutex<Backend>>>) -> Result<UiState, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
         if app.repository != expected_repository {
-            return Err("当前仓库已切换，请重新选择文件".into());
+            return Err("当前仓库已切换，请重新选择要移动的项目".into());
         }
-        change_file_visibility(&mut app, &id, private)
-    }).await.map_err(|_| "无法移动文件".to_string())?
+        change_entry_visibility(&mut app, &id, private, expected_ids.as_deref())
+    }).await.map_err(|_| "无法移动项目".to_string())?
 }
 
-fn change_file_visibility(app: &mut Backend, id: &str, private: bool) -> Result<UiState, String> {
+fn change_entry_visibility(app: &mut Backend, id: &str, private: bool, expected_ids: Option<&[String]>) -> Result<UiState, String> {
     let key = app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?;
     if app.private_view == private || id == PRIVATE_PARENT {
-        return Err("请从文件当前所在的目录视图操作".into());
+        return Err("请从项目当前所在的目录视图操作".into());
     }
     let _guard = lock_metadata(&app.repository)?;
     let mut index = load_index(&app.repository, key)?;
     let position = index.entries.iter().position(|entry|
-        entry.id == id && !entry.is_dir && belongs_to_private(&index, entry) == Some(app.private_view))
-        .ok_or_else(|| "当前目录里找不到这个文件".to_string())?;
+        entry.id == id && belongs_to_private(&index, entry) == Some(app.private_view))
+        .ok_or_else(|| "当前目录里找不到这个项目".to_string())?;
+    let entry = &index.entries[position];
+    let is_dir = entry.is_dir;
     let target_parent = private.then(|| PRIVATE_PARENT.to_string());
-    if index.entries.iter().any(|entry| entry.parent == target_parent && entry.name == index.entries[position].name) {
-        let target = if private { "私密目录" } else { "全部文件" };
-        return Err(format!("{target}已有同名项目，未移动文件"));
+    if index.entries.iter().any(|other| other.parent == target_parent && other.name == entry.name) {
+        return Err(if private { "私密目录已有同名项目，未移动" } else { "全部文件已有同名项目，未移动" }.into());
     }
+    let affected: HashSet<String> = if is_dir {
+        let subtree = subtree_ids(&index, id);
+        let confirmed = expected_ids.ok_or_else(|| "请先确认移动整个文件夹".to_string())?
+            .iter().map(String::as_str).collect::<HashSet<_>>();
+        if subtree != confirmed {
+            return Err("文件夹内容已变更，请取消后重新确认".into());
+        }
+        subtree.into_iter().map(str::to_owned).collect()
+    } else {
+        HashSet::from([id.to_string()])
+    };
+    // Descendants inherit the view from this parent; keep all of their links and files intact.
     index.entries[position].parent = target_parent;
     save_index(&app.repository, &index, key)?;
     app.index = Some(index);
-    app.http_tokens.retain(|_, entry_id| entry_id != id);
-    app.video_chunks.remove(id);
+    app.http_tokens.retain(|_, entry_id| !affected.contains(entry_id));
+    app.video_chunks.retain(|entry_id, _| !affected.contains(entry_id));
     app.clear_messages();
-    app.status = if private { "文件已加入私密目录" } else { "文件已移回全部文件" }.into();
+    app.status = match (is_dir, private) {
+        (true, true) => "文件夹已移入私密目录",
+        (true, false) => "文件夹已移回全部文件",
+        (false, true) => "文件已加入私密目录",
+        (false, false) => "文件已移回全部文件",
+    }.into();
     Ok(app.snapshot())
 }
 
@@ -782,20 +800,25 @@ fn belongs_to_private(index: &VaultIndex, entry: &VaultEntry) -> Option<bool> {
     Some(false)
 }
 
-fn private_ids(index: &VaultIndex) -> HashSet<&str> {
+fn subtree_ids<'a>(index: &'a VaultIndex, root: &'a str) -> HashSet<&'a str> {
     let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
     for entry in &index.entries {
         if let Some(parent) = entry.parent.as_deref() {
             children.entry(parent).or_default().push(entry.id.as_str());
         }
     }
-    let mut private = HashSet::new();
-    let mut pending = vec![PRIVATE_PARENT];
+    let mut subtree = HashSet::new();
+    let mut pending = vec![root];
     while let Some(parent) = pending.pop() {
-        if private.insert(parent) {
+        if subtree.insert(parent) {
             if let Some(branch) = children.get(parent) { pending.extend(branch.iter().copied()); }
         }
     }
+    subtree
+}
+
+fn private_ids(index: &VaultIndex) -> HashSet<&str> {
+    let mut private = subtree_ids(index, PRIVATE_PARENT);
     private.remove(PRIVATE_PARENT);
     private
 }
@@ -867,7 +890,11 @@ fn video_reply(stream: &mut TcpStream, status: &str, headers: &str, size: u64) -
     write!(stream, "HTTP/1.1 {status}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Length: {size}\r\n{headers}\r\n")
 }
 
-fn serve_http_video(mut stream: TcpStream, state: &Arc<Mutex<Backend>>, id: &str, token: &str, port: u16) -> io::Result<()> {
+const THUMBNAIL_VIDEO_BUDGET: u64 = 8 * 1024 * 1024;
+const THUMBNAIL_VIDEO_RESPONSE: u64 = 2 * 1024 * 1024;
+
+fn serve_http_video(mut stream: TcpStream, state: &Arc<Mutex<Backend>>, id: &str, token: &str, port: u16,
+    thumbnail_budget: Option<&std::sync::atomic::AtomicU64>) -> io::Result<()> {
     use std::io::BufRead;
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(VIDEO_TIMEOUT))?;
@@ -903,15 +930,48 @@ fn serve_http_video(mut stream: TcpStream, state: &Arc<Mutex<Backend>>, id: &str
             None => return video_reply(&mut stream,"404 Not Found","",0),
         }
     };
+    // Canvas can read the first frame only from Stillbox's WebView, never a wildcard site origin.
+    let origin = req.headers.iter().find(|h| h.name.eq_ignore_ascii_case("origin"))
+        .and_then(|h| std::str::from_utf8(h.value).ok());
+    let thumbnail_origin = if thumbnail_budget.is_some() {
+        match origin {
+            Some(value @ ("tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost")) => Some(value),
+            Some(value @ "http://localhost:1420") if cfg!(debug_assertions) => Some(value),
+            Some(_) => return video_reply(&mut stream,"403 Forbidden","",0),
+            None => None,
+        }
+    } else { None };
     let range = req.headers.iter().find(|h| h.name.eq_ignore_ascii_case("range"));
-    let (start,end,partial) = match range {
+    let (start,mut end,partial) = match range {
         Some(h) => match std::str::from_utf8(h.value).ok().and_then(|v| video_range(v,total)) {
             Some((a,b)) => (a,b,true),
             None => return video_reply(&mut stream,"416 Range Not Satisfiable",&format!("Content-Range: bytes */{total}\r\nAccept-Ranges: bytes\r\n"),0),
         },
         None => (0,total.saturating_sub(1),false),
     };
+    if method == "GET" && total != 0 {
+        if let Some(budget) = thumbnail_budget {
+            use std::sync::atomic::Ordering::Relaxed;
+            let requested = end - start + 1;
+            let desired = requested.min(THUMBNAIL_VIDEO_RESPONSE);
+            // A thumbnail session is disposable. Never hand out a full large response for it.
+            let mut remaining = budget.load(Relaxed);
+            loop {
+                let granted = remaining.min(desired);
+                if granted == 0 || (!partial && granted != requested) {
+                    return video_reply(&mut stream,"403 Forbidden","",0);
+                }
+                match budget.compare_exchange_weak(remaining, remaining - granted, Relaxed, Relaxed) {
+                    Ok(_) => { end = start + granted - 1; break; }
+                    Err(current) => remaining = current,
+                }
+            }
+        }
+    }
     let mut response = format!("Content-Type: {mime}\r\nAccept-Ranges: bytes\r\nX-Content-Type-Options: nosniff\r\n");
+    if let Some(origin) = thumbnail_origin {
+        response.push_str(&format!("Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n"));
+    }
     if partial { response.push_str(&format!("Content-Range: bytes {start}-{end}/{total}\r\n")); }
     let status = if partial { "206 Partial Content" } else { "200 OK" };
     let size = if partial { end-start+1 } else { total };
@@ -958,7 +1018,7 @@ fn serve_http_video(mut stream: TcpStream, state: &Arc<Mutex<Backend>>, id: &str
     Ok(())
 }
 
-fn start_video(id: String, shared: &Arc<Mutex<Backend>>) -> Result<String, String> {
+fn start_video(id: String, shared: &Arc<Mutex<Backend>>, thumbnail: bool) -> Result<String, String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -976,6 +1036,7 @@ fn start_video(id: String, shared: &Arc<Mutex<Backend>>) -> Result<String, Strin
     std::thread::spawn(move || {
         use std::sync::atomic::{AtomicUsize,Ordering};
         let workers = Arc::new(AtomicUsize::new(0));
+        let thumbnail_budget = thumbnail.then(|| Arc::new(std::sync::atomic::AtomicU64::new(THUMBNAIL_VIDEO_BUDGET)));
         let mut last = std::time::Instant::now();
         loop {
             let Some(state) = state.upgrade() else { break };
@@ -989,9 +1050,9 @@ fn start_video(id: String, shared: &Arc<Mutex<Backend>>) -> Result<String, Strin
                     last = std::time::Instant::now();
                     if workers.load(Ordering::Relaxed) >= 4 { continue; }
                     workers.fetch_add(1,Ordering::Relaxed);
-                    let (id,token,workers) = (id.clone(),token.clone(),workers.clone());
+                    let (id,token,workers,budget) = (id.clone(),token.clone(),workers.clone(),thumbnail_budget.clone());
                     std::thread::spawn(move || {
-                        let _ = serve_http_video(stream,&state,&id,&token,port);
+                        let _ = serve_http_video(stream,&state,&id,&token,port,budget.as_deref());
                         workers.fetch_sub(1,Ordering::Relaxed);
                     });
                 }
@@ -1004,8 +1065,8 @@ fn start_video(id: String, shared: &Arc<Mutex<Backend>>) -> Result<String, Strin
 }
 
 #[tauri::command]
-fn get_video_url(id: String, state: State<'_, Arc<Mutex<Backend>>>) -> Result<String,String> {
-    start_video(id,state.inner())
+fn get_video_url(id: String, thumbnail: Option<bool>, state: State<'_, Arc<Mutex<Backend>>>) -> Result<String,String> {
+    start_video(id,state.inner(),thumbnail.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -1017,7 +1078,11 @@ fn close_video_url(url: String, state: State<'_, Arc<Mutex<Backend>>>) {
 
 fn main() {
     tauri::Builder::default().manage(Arc::new(Mutex::new(Backend::new())))
-        .invoke_handler(tauri::generate_handler![app_preferences::get_app_preferences, app_preferences::save_app_preferences, app_preferences::save_app_language, get_state, choose_repository, list_recent_repositories, forget_recent_repository, find_repositories, open_existing_repository, initialize_vault, finish_setup, unlock, recover_password, change_password, regenerate_recovery_key, lock, set_private_view, pick_files, pick_folder, pick_export_file, pick_export_folder, import_paths, create_folder, move_entry, set_file_private, preview, export_entry, delete_entry, get_video_url, close_video_url])
+        .setup(|app| {
+            app_preferences::apply_saved_theme(app.handle());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![app_preferences::get_app_preferences, app_preferences::save_app_preferences, app_preferences::save_app_language, app_preferences::save_app_theme, get_state, choose_repository, list_recent_repositories, forget_recent_repository, find_repositories, open_existing_repository, initialize_vault, finish_setup, unlock, recover_password, change_password, regenerate_recovery_key, lock, set_private_view, pick_files, pick_folder, pick_export_file, pick_export_folder, import_paths, create_folder, move_entry, set_entry_private, preview, export_entry, delete_entry, get_video_url, close_video_url])
         .run(tauri::generate_context!()).expect("启动 Stillbox 失败");
 }
 
@@ -1214,7 +1279,7 @@ mod private_directory_tests {
         save_index(&app.repository, app.index.as_ref().unwrap(), key).unwrap();
 
         app.http_tokens.insert("test-preview".into(), "ordinary".into());
-        let state = change_file_visibility(&mut app, "ordinary", true).unwrap();
+        let state = change_entry_visibility(&mut app, "ordinary", true, None).unwrap();
         assert!(!state.private_view && state.entries.is_empty());
         assert!(!app.http_tokens.contains_key("test-preview"));
         assert_eq!(fs::read(&blob).unwrap(), initial);
@@ -1224,7 +1289,7 @@ mod private_directory_tests {
         assert_eq!(moved.storage_name.as_deref(), Some("ordinary"));
 
         app.switch_directory_view(true).unwrap();
-        let state = change_file_visibility(&mut app, "ordinary", false).unwrap();
+        let state = change_entry_visibility(&mut app, "ordinary", false, None).unwrap();
         assert!(state.private_view && !state.entries.iter().any(|entry| entry.id == "ordinary"));
         app.switch_directory_view(false).unwrap();
         assert_eq!(app.scoped_entry("ordinary").unwrap().parent, None);
@@ -1239,13 +1304,72 @@ mod private_directory_tests {
         app.index.as_mut().unwrap().entries.push(duplicate);
         save_index(&app.repository, app.index.as_ref().unwrap(), app.key.as_ref().unwrap()).unwrap();
         let before = fs::read(app.repository.join("index.dat")).unwrap();
-        assert!(change_file_visibility(&mut app, "ordinary", true).unwrap_err().contains("同名"));
-        assert!(change_file_visibility(&mut app, "nested", true).is_err());
+        assert!(change_entry_visibility(&mut app, "ordinary", true, None).unwrap_err().contains("同名"));
+        assert!(change_entry_visibility(&mut app, "nested", true, None).is_err());
         app.switch_directory_view(true).unwrap();
-        assert!(change_file_visibility(&mut app, "private-folder", false).is_err());
+        assert!(change_entry_visibility(&mut app, "private-folder", true, None).is_err());
         app.locked();
-        assert!(change_file_visibility(&mut app, "ordinary", true).is_err());
+        assert!(change_entry_visibility(&mut app, "ordinary", true, None).is_err());
         assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
+    }
+
+    #[test]
+    fn moving_a_folder_updates_only_its_parent_and_revokes_descendant_previews() {
+        let (_temp, mut app) = fixture();
+        app.index.as_mut().unwrap().entries.extend([
+            entry("outer", None, true),
+            entry("folder", Some("outer"), true),
+            entry("subfolder", Some("folder"), true),
+            entry("movie", Some("subfolder"), false),
+        ]);
+        let ids = ["folder", "subfolder", "movie"].map(str::to_owned);
+        let key = app.key.as_ref().unwrap();
+        save_index(&app.repository, app.index.as_ref().unwrap(), key).unwrap();
+        app.http_tokens.insert("movie-preview".into(), "movie".into());
+        app.video_chunks.insert("movie".into(), Arc::new(Vec::new()));
+        app.http_tokens.insert("other-preview".into(), "ordinary".into());
+        let state = change_entry_visibility(&mut app, "folder", true, Some(&ids)).unwrap();
+        assert!(state.entries.iter().all(|item| !ids.contains(&item.id)));
+        assert!(app.scoped_entry("movie").is_none());
+        assert!(!app.http_tokens.contains_key("movie-preview"));
+        assert!(!app.video_chunks.contains_key("movie"));
+        assert!(app.http_tokens.contains_key("other-preview"));
+
+        let state = app.switch_directory_view(true).unwrap();
+        assert_eq!(state.entries.iter().find(|item| item.id == "folder").unwrap().parent, None);
+        assert_eq!(app.scoped_entry("subfolder").unwrap().parent.as_deref(), Some("folder"));
+        assert_eq!(app.scoped_entry("movie").unwrap().parent.as_deref(), Some("subfolder"));
+        assert_eq!(app.scoped_entry("movie").unwrap().storage_name.as_deref(), Some("movie"));
+        change_entry_visibility(&mut app, "folder", false, Some(&ids)).unwrap();
+        app.switch_directory_view(false).unwrap();
+        let persisted = load_index(&app.repository, app.key.as_ref().unwrap()).unwrap();
+        assert_eq!(persisted.entries.iter().find(|item| item.id == "folder").unwrap().parent, None);
+        assert_eq!(app.scoped_entry("movie").unwrap().parent.as_deref(), Some("subfolder"));
+    }
+
+    #[test]
+    fn folder_move_rejects_name_conflicts_and_stale_or_missing_confirmation() {
+        let (_temp, mut app) = fixture();
+        let mut conflict = entry("conflicting-folder", None, true);
+        conflict.name = "private-folder.mp4".into();
+        app.index.as_mut().unwrap().entries.push(conflict);
+        save_index(&app.repository, app.index.as_ref().unwrap(), app.key.as_ref().unwrap()).unwrap();
+        let before = fs::read(app.repository.join("index.dat")).unwrap();
+        let moving_in = ["conflicting-folder".to_string()];
+        assert!(change_entry_visibility(&mut app, "conflicting-folder", true, Some(&moving_in)).unwrap_err().contains("同名"));
+        assert!(change_entry_visibility(&mut app, "outer", true, None).is_err());
+        app.switch_directory_view(true).unwrap();
+        let moving_out = ["private-folder", "nested"].map(str::to_owned);
+        assert!(change_entry_visibility(&mut app, "private-folder", false, Some(&moving_out)).unwrap_err().contains("同名"));
+        assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
+
+        app.index.as_mut().unwrap().entries.retain(|item| item.id != "conflicting-folder");
+        save_index(&app.repository, app.index.as_ref().unwrap(), app.key.as_ref().unwrap()).unwrap();
+        let before = fs::read(app.repository.join("index.dat")).unwrap();
+        assert!(change_entry_visibility(&mut app, "private-folder", false, None).unwrap_err().contains("确认"));
+        assert!(change_entry_visibility(&mut app, "private-folder", false, Some(&moving_out[..1])).unwrap_err().contains("变更"));
+        assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
+        assert_eq!(app.scoped_entry("nested").unwrap().parent.as_deref(), Some("private-folder"));
     }
 
     #[test]
@@ -1517,11 +1641,15 @@ mod recovery_tests {
 mod video_tests {
     use super::*;
     fn request(url: &str, method: &str, range: Option<&str>) -> (String,Vec<u8>) {
+        request_origin(url, method, range, None)
+    }
+    fn request_origin(url: &str, method: &str, range: Option<&str>, origin: Option<&str>) -> (String,Vec<u8>) {
         let (host,path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
         let mut socket = TcpStream::connect(host).unwrap();
         socket.set_read_timeout(Some(VIDEO_TIMEOUT)).unwrap();
         write!(socket,"{method} /{path} HTTP/1.1\r\nHost: {host}\r\n").unwrap();
         if let Some(range) = range { write!(socket,"rAnGe: {range}\r\n").unwrap(); }
+        if let Some(origin) = origin { write!(socket,"Origin: {origin}\r\n").unwrap(); }
         socket.write_all(b"\r\n").unwrap();
         let mut data = Vec::new();
         socket.read_to_end(&mut data).unwrap();
@@ -1544,7 +1672,7 @@ mod video_tests {
         let size = encrypt_file(&source,&repo.join("data").join(&storage),&key).unwrap();
         let app = Backend { repository: repo, meta: None, key: Some(key), index: Some(VaultIndex { entries: vec![VaultEntry { id:id.clone(), name:"sample.webm".into(), parent:None, is_dir:false, size, created_at:String::new(), storage_name:Some(storage) }] }), private_view:false, status:String::new(), error:String::new(), recovery_code:None, video_chunks:HashMap::new(),http_tokens:HashMap::new() };
         let state = Arc::new(Mutex::new(app));
-        let url = start_video(id.clone(),&state).unwrap();
+        let url = start_video(id.clone(),&state,false).unwrap();
         let (headers,body) = request(&url,"HEAD",None);
         assert!(headers.starts_with("HTTP/1.1 200"));
         assert!(headers.contains("Content-Type: video/webm"));
@@ -1568,6 +1696,26 @@ mod video_tests {
         assert!(headers.starts_with("HTTP/1.1 200"));
         assert_eq!(body.len(),expected.len(),"full response truncated");
         assert!(body==expected,"full response differs");
+        let thumbnail = start_video(id,&state,true).unwrap();
+        let (headers, body) = request_origin(&thumbnail,"GET",Some("bytes=0-1"),Some("https://example.test"));
+        assert!(headers.starts_with("HTTP/1.1 403"));
+        assert!(body.is_empty());
+        let (headers, body) = request(&thumbnail,"GET",None);
+        assert!(headers.starts_with("HTTP/1.1 403"));
+        assert!(body.is_empty());
+        for n in 0..THUMBNAIL_VIDEO_BUDGET / THUMBNAIL_VIDEO_RESPONSE {
+            let start = n * THUMBNAIL_VIDEO_RESPONSE;
+            let end = start + THUMBNAIL_VIDEO_RESPONSE;
+            let (headers, body) = request_origin(&thumbnail,"GET",Some(&format!("bytes={start}-")),Some("tauri://localhost"));
+            assert!(headers.starts_with("HTTP/1.1 206"));
+            assert!(headers.contains("Cache-Control: no-store"));
+            assert!(headers.contains("Access-Control-Allow-Origin: tauri://localhost"));
+            assert!(headers.contains(&format!("Content-Range: bytes {start}-{}/{size}\r\n", end - 1)));
+            assert_eq!(body, expected[start as usize..end as usize]);
+        }
+        let (headers, body) = request(&thumbnail,"GET",Some("bytes=0-1"));
+        assert!(headers.starts_with("HTTP/1.1 403"));
+        assert!(body.is_empty());
         state.lock().unwrap().locked();
         let endpoint = url.strip_prefix("http://").unwrap().split('/').next().unwrap();
         for _ in 0..100 {

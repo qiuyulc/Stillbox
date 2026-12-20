@@ -94,7 +94,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     }
   }
 
-  async function run(action: () => Promise<VaultState>) {
+  async function run(action: () => Promise<VaultState>, reportError = true) {
     if (pending.current) return null
     pending.current = true
     setBusy(true)
@@ -104,6 +104,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
       if (alive.current) onState(next)
       return next
     } catch (reason) {
+      if (!reportError) throw reason
       if (alive.current) setError(errorMessage(reason))
       return null
     } finally {
@@ -150,12 +151,14 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     }
   }
 
-  async function changeFilePrivacy(entry: Entry) {
-    if (await run(() => vaultApi.setFilePrivate(entry.id, !state.private_view, state.repository))) {
+  async function changeEntryPrivacy(entry: Entry, expectedIds?: string[]) {
+    if (!await run(() => vaultApi.setEntryPrivate(entry.id, !state.private_view, state.repository, expectedIds), !entry.is_dir)) return false
+    if (alive.current) {
       previewRequest.current++
       setSelected(currentId => currentId === entry.id ? null : currentId)
       setPreview(currentPreview => currentPreview?.id === entry.id ? null : currentPreview)
     }
+    return true
   }
 
   async function remove(entry: Entry, expectedIds: string[]) {
@@ -170,7 +173,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
 
   return {
     parent, selected, current, visibleEntries, breadcrumbs, preview, search, setSearch, menu, setMenu, plan,
-    closePlan: () => setPlan(null), pickImport, importPlan, exportEntry, remove, changeFilePrivacy, select, navigateFolder,
+    closePlan: () => setPlan(null), pickImport, importPlan, exportEntry, remove, changeEntryPrivacy, select, navigateFolder,
     showInfo, openPreview, closePreview, run, busy, error,
   }
 }

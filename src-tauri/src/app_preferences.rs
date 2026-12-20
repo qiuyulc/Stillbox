@@ -55,6 +55,25 @@ pub enum Language {
     English,
 }
 
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    #[default]
+    Dark,
+    Light,
+    System,
+}
+
+impl Appearance {
+    fn native(self) -> Option<tauri::Theme> {
+        match self {
+            Self::Dark => Some(tauri::Theme::Dark),
+            Self::Light => Some(tauri::Theme::Light),
+            Self::System => None,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Preferences {
     version: u32,
@@ -62,6 +81,8 @@ pub struct Preferences {
     shortcuts: Option<Shortcuts>,
     #[serde(default)]
     language: Language,
+    #[serde(default)]
+    theme: Appearance,
 }
 
 impl Default for Preferences {
@@ -70,6 +91,7 @@ impl Default for Preferences {
             version: VERSION,
             shortcuts: None,
             language: Language::System,
+            theme: Appearance::Dark,
         }
     }
 }
@@ -150,6 +172,28 @@ pub fn save_app_language(language: Language) -> Result<Preferences, String> {
     save_language_at(&path(), language)
 }
 
+fn save_theme_at(path: &Path, theme: Appearance) -> Result<Preferences, String> {
+    let _lock = WRITE_LOCK
+        .lock()
+        .map_err(|_| "应用设置暂不可用".to_string())?;
+    let mut prefs = read_at(path)?;
+    prefs.theme = theme;
+    commit(path, &prefs)?;
+    Ok(prefs)
+}
+
+pub fn apply_saved_theme(app: &tauri::AppHandle) {
+    let theme = read_at(&path()).unwrap_or_default().theme;
+    app.set_theme(theme.native());
+}
+
+#[tauri::command]
+pub fn save_app_theme(theme: Appearance, app: tauri::AppHandle) -> Result<Preferences, String> {
+    let prefs = save_theme_at(&path(), theme)?;
+    app.set_theme(prefs.theme.native());
+    Ok(prefs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +257,49 @@ mod tests {
             Language::English
         );
         assert_eq!(read_at(&path).unwrap().language, Language::English);
+    }
+    #[test]
+    fn theme_defaults_dark_and_other_preferences_survive_round_trips() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("preferences.json");
+        let shortcuts = settings("k");
+        fs::write(
+            &path,
+            serde_json::to_vec(&serde_json::json!({
+                "version": VERSION, "shortcuts": shortcuts, "language": "en"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(read_at(&path).unwrap().theme, Appearance::Dark);
+        let light = save_theme_at(&path, Appearance::Light).unwrap();
+        assert_eq!(light.shortcuts, Some(shortcuts));
+        assert_eq!(light.language, Language::English);
+        assert_eq!(read_at(&path).unwrap().theme, Appearance::Light);
+        assert_eq!(
+            save_at(&path, settings("j"), false).unwrap().theme,
+            Appearance::Light
+        );
+        assert_eq!(
+            save_language_at(&path, Language::System).unwrap().theme,
+            Appearance::Light
+        );
+        assert_eq!(
+            save_theme_at(&path, Appearance::Dark).unwrap().theme,
+            Appearance::Dark
+        );
+    }
+    #[test]
+    fn system_appearance_is_saved_without_a_native_override() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("preferences.json");
+        save_theme_at(&path, Appearance::Light).unwrap();
+        assert_eq!(
+            save_theme_at(&path, Appearance::System).unwrap().theme,
+            Appearance::System
+        );
+        assert_eq!(read_at(&path).unwrap().theme, Appearance::System);
+        assert!(Appearance::System.native().is_none());
     }
     #[test]
     fn invalid_bindings_do_not_change_saved_preferences() {

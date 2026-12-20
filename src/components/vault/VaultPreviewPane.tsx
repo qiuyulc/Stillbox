@@ -7,6 +7,7 @@ import { vaultApi } from '../../lib/vault-api'
 import type { Entry } from '../../lib/vault-api'
 import { Button } from '../ui/button'
 import { VideoControls } from '../VideoControls'
+import { EntryThumbnail } from './EntryThumbnail'
 
 function VideoPlayer({ id }: { id: string }) {
   const { t } = useI18n()
@@ -62,8 +63,11 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
     </div>
     <div className="viewerBody">
       {preview.kind === 'info' ? <div className="entry-info">
-        <div className="entry-icon">{entry.is_dir ? <Folder size={26} /> : <LockKeyhole size={24} />}</div>
-        <h3>{entry.name}</h3>
+        <div className="entry-summary">
+          <EntryThumbnail key={entry.id} entry={entry}
+            fallback={<div className="entry-icon">{entry.is_dir ? <Folder size={26} /> : <LockKeyhole size={24} />}</div>} />
+          <h3>{entry.name}</h3>
+        </div>
         <dl>
           <dt>{t("类型")}</dt><dd>{entry.is_dir ? t("文件夹") : entry.name.split('.').pop() || t("文件")}</dd>
           <dt>{t("大小")}</dt><dd>{entry.is_dir ? '—' : formatFileSize(entry.size)}</dd>
@@ -75,11 +79,11 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
             : <>
               <Button variant="vault" className="primary" onClick={openPreview}>{t("预览")}</Button>
               <Button variant="vault" onClick={restore}>{t("恢复到明文位置")}</Button>
-              <Button variant="vault" className="entry-privacy-action" disabled={busy} onClick={changePrivacy}>
-                {privateView ? <FolderOutput size={15} aria-hidden="true" /> : <FolderLock size={15} aria-hidden="true" />}
-                {privateView ? t("移回全部文件") : t("加入私密目录")}
-              </Button>
             </>}
+          <Button variant="vault" className="entry-privacy-action" disabled={busy} onClick={changePrivacy}>
+            {privateView ? <FolderOutput size={15} aria-hidden="true" /> : <FolderLock size={15} aria-hidden="true" />}
+            {privateView ? t("移回全部文件") : entry.is_dir ? t("移入私密目录") : t("加入私密目录")}
+          </Button>
           <Button variant="vault" className="danger" onClick={remove}>{t("删除")}</Button>
         </div>
       </div> : preview.kind === 'loading' ? <div className="preview-message" role="status">{t("正在加载预览…")}</div>

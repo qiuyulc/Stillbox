@@ -1,0 +1,197 @@
+/* The window uses desktop chrome, not page margins or a marketing header. */
+.app .desktop-sidebar{width:194px;flex-basis:194px;padding:13px 12px 14px;background:var(--sidebar)}
+.mac-window-overlay .app .desktop-sidebar{padding-top:37px}
+.desktop-sidebar .logoLine{gap:8px;padding:0 8px 14px}
+.desktop-sidebar .logo{width:25px;height:25px;border-radius:6px;border-color:var(--line);background:var(--sunken)}
+.desktop-sidebar .logo img{width:16px;height:16px}
+.desktop-sidebar .logoLine b{font-size:13px;font-weight:var(--weight-title);letter-spacing:.01em}
+.desktop-sidebar .vault-nav-button,
+.desktop-sidebar .sideBottom .icon-label{min-height:31px;gap:8px;border:1px solid transparent;border-radius:5px;padding:5px 8px;font-size:12px;justify-content:start}
+.desktop-sidebar .vault-nav-button.active,
+.desktop-sidebar .sideBottom button[aria-current=page]{background:var(--desktop-active);color:var(--ink);border-color:var(--desktop-divider);font-weight:var(--weight-emphasis)}
+.desktop-sidebar .vault-nav-button.active svg,
+.desktop-sidebar .sideBottom button[aria-current=page] svg{color:var(--blue)}
+.desktop-sidebar .vault-nav-button:not(.active):hover,
+.desktop-sidebar .sideBottom .icon-label:not([aria-current]):hover{background:var(--hover);color:var(--ink)}
+.desktop-sidebar .sideBottom{gap:1px;padding-top:12px;border-top:1px solid var(--desktop-divider)}
+.desktop-sidebar .sideBottom>small,.desktop-sidebar .repo-line{margin-inline:8px}
+.desktop-sidebar .sideBottom>small{font-size:10px;text-transform:none;letter-spacing:0}
+.desktop-sidebar .repo-line{margin-bottom:5px}
+.desktop-sidebar .repo-copy{opacity:.85}
+.desktop-sidebar .repo-line .repo{font-size:11px}
+
+.main.desktop-main,.mac-window-overlay .desktop-main{padding:0;background:var(--desktop-paper)}
+.main.desktop-main .desktop-toolbar{
+  flex:none;display:flex;align-items:center;justify-content:start;gap:14px;
+  min-height:56px;margin:0;padding:8px 17px;border-bottom:1px solid var(--desktop-divider);
+  background:var(--desktop-chrome);
+}
+.mac-window-overlay .desktop-main .desktop-toolbar{min-height:69px;padding-top:22px}
+.main.desktop-main .desktop-toolbar h1{
+  display:flex;flex:none;align-items:center;gap:6px;margin:0;
+  color:var(--ink-strong);font-size:14px;font-weight:var(--weight-title);letter-spacing:0;white-space:nowrap
+}
+.desktop-toolbar h1 svg{color:var(--icon-muted)}
+.desktop-spacer{flex:1;min-width:0}
+.vault-toolbar-actions{display:flex;align-items:center;gap:2px;min-width:0}
+.desktop-toolbar-divider{height:18px;width:1px;background:var(--desktop-divider);margin-inline:3px}
+.vault-toolbar .desktop-tool{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  height:29px;padding:0 6px;border-color:transparent;border-radius:5px;background:transparent;
+  color:var(--soft);font-size:11px;font-weight:var(--weight-regular);white-space:nowrap
+}
+.vault-toolbar .desktop-tool:hover{border-color:var(--desktop-divider);background:var(--hover);color:var(--ink)}
+.desktop-tool>svg{flex:none;color:var(--icon-muted)}
+.desktop-search{
+  display:flex;align-items:center;flex:0 1 195px;gap:7px;min-width:125px;height:28px;
+  padding-inline:8px;border:1px solid var(--desktop-divider);border-radius:5px;
+  background:var(--sunken);color:var(--icon-muted)
+}
+.desktop-search:focus-within{border-color:var(--accent)}
+.desktop-search>svg{flex:none}
+.desktop-search .vault-form-control{border:0;background:transparent;padding:0;font-size:11px;line-height:26px}
+.desktop-main>.error{margin:8px 16px}
+
+.desktop-main .desktop-workspace{gap:0;min-height:0;background:var(--desktop-paper)}
+.desktop-main .vault-work-pane{height:100%;border:0;border-radius:0;background:var(--desktop-paper)}
+.desktop-main .resize-handle{width:5px;background:var(--desktop-chrome);border-inline:1px solid var(--desktop-divider)}
+.desktop-main .resize-handle::after{background:var(--icon-muted);opacity:.45}
+.desktop-main .folder-breadcrumb{min-height:34px;padding:3px 14px;border-bottom:1px solid var(--desktop-divider);background:var(--desktop-paper)}
+.desktop-main .folder-breadcrumb ol{min-height:26px}
+.desktop-main .breadcrumb-current{font-size:12px}
+.desktop-main .files{--desktop-columns:minmax(0,1fr) 62px 75px}
+.desktop-file-columns,.desktop-main .list .row{
+  display:grid;grid-template-columns:var(--desktop-columns);align-items:center;column-gap:12px;padding-inline:17px
+}
+.desktop-file-columns{
+  flex:none;min-height:27px;border-bottom:1px solid var(--desktop-divider);
+  background:var(--desktop-chrome);color:var(--muted);font-size:10px;font-weight:var(--weight-emphasis)
+}
+.desktop-file-columns>span:first-child{padding-inline-start:24px}
+.desktop-file-columns>span:nth-child(2),.desktop-file-size{text-align:end}
+.desktop-main .list{padding:0}
+.desktop-main .list .row{height:34px;padding-block:0;border-bottom:1px solid var(--line-faint)}
+.desktop-main .list .row:nth-child(even){background:var(--desktop-stripe)}
+.desktop-main .list .row:hover,.desktop-main .list .row.sel{background:var(--desktop-active)}
+.desktop-main .list .row:focus-within{box-shadow:inset 2px 0 var(--accent)}
+.desktop-file-name{display:flex;align-items:center;gap:8px;min-width:0}
+.desktop-main .desktop-file-name b{font-size:12px;font-weight:var(--weight-regular)}
+.desktop-file-icon{flex:none;color:var(--icon-muted)}
+.desktop-file-icon.is-folder{color:var(--blue)}
+.desktop-main .list .desktop-file-size{margin:0;font-size:11px;font-variant-numeric:tabular-nums}
+.desktop-main .list .row .row-action{justify-self:end;padding:3px 4px;gap:4px;font-size:10px}
+.desktop-main .list .row .row-action:hover{color:var(--ink);background:var(--hover);border-color:var(--desktop-divider)}
+.desktop-main .viewerHead{min-height:35px;padding:4px 12px;background:var(--desktop-chrome)}
+.desktop-main .viewer-title b{font-size:12px}
+.desktop-main .viewerBody{padding:12px;background:var(--desktop-paper)}
+.desktop-main .entry-info{padding:14px 8px}
+.desktop-main .entry-summary{display:flex;align-items:center;min-height:58px;gap:12px;margin-bottom:14px}
+.desktop-main .entry-info h3{margin:0;min-width:0;font-size:15px}
+.entry-thumbnail{flex:none;width:88px;height:58px;display:grid;place-items:center;overflow:hidden;
+  border:1px solid var(--desktop-divider);border-radius:6px;background:var(--sunken);color:var(--icon-muted)}
+.entry-thumbnail img{width:100%;height:100%;object-fit:contain}
+.desktop-main .entry-info dl{gap:8px 10px;font-size:11px}
+.desktop-main .entry-actions{margin-top:16px;gap:6px}
+.desktop-main .entry-actions button{padding:4px 7px;font-size:11px}
+.desktop-main .files-empty-icon{height:34px;width:34px;border:0;background:transparent;color:var(--icon-muted)}
+.desktop-main .files-empty-title{font-size:12px}
+.desktop-main .files-empty-action{padding:4px 7px;background:var(--control);border-color:var(--line);color:var(--soft)}
+.desktop-main .files-empty-action:hover{background:var(--hover)}
+.desktop-status{
+  flex:none;display:flex;align-items:center;gap:6px;margin:0;padding:4px 15px;min-height:24px;
+  border-top:1px solid var(--desktop-divider);background:var(--desktop-chrome);
+  color:var(--muted);font-size:10px
+}
+.desktop-status svg{flex:none;color:var(--icon-muted)}
+.desktop-status>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desktop-status-count{margin-inline-start:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* A pair of preference groups, not a page-wide table. */
+.desktop-main.vault-settings-page{background:var(--desktop-paper)}
+.vault-settings-page .settings-page-scroll{
+  flex:1;min-block-size:0;inline-size:100%;overflow-x:hidden;overflow-y:auto;
+  scrollbar-gutter:stable both-edges;padding:19px 22px 24px;
+}
+.vault-settings-page .settings-page-content{
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;
+  inline-size:min(680px,100%);min-inline-size:0;margin-inline:auto;gap:18px;padding:0;overflow:visible
+}
+.vault-settings-page .settings-page-section{min-width:0;padding:0;border:0}
+.vault-settings-page .settings-page-section+section{border-top:1px solid var(--desktop-divider);padding-top:16px}
+.vault-settings-page .settings-page-section h2{margin:0 0 8px;font-size:14px;font-weight:var(--weight-title)}
+.settings-repo-heading{margin:0;gap:8px}
+.vault-settings-page .settings-repo-heading h2{margin:0}
+.vault-settings-page .settings-repo-heading p{color:var(--muted)}
+.vault-settings-page .settings-page-scope{margin:6px 0 9px;font-size:11px;color:var(--muted)}
+
+.vault-settings-page .theme-picker,.vault-settings-page .language-panel{
+  display:grid;grid-template-columns:minmax(84px,108px) minmax(0,1fr);align-items:center;
+  justify-content:start;gap:4px 8px;min-height:36px;margin:0;font-size:12px;color:var(--soft)
+}
+.vault-settings-page .language-panel label{color:var(--soft)}
+.vault-settings-page .language-panel label svg{display:none}
+.vault-settings-page .language-panel .stillbox-select-trigger{justify-self:start}
+.vault-settings-page .theme-picker>.error,.vault-settings-page .language-panel>.error{grid-column:1/-1}
+.theme-options{
+  display:inline-flex;justify-self:start;flex-wrap:wrap;align-items:center;gap:1px;padding:2px;
+  border:1px solid var(--desktop-divider);border-radius:5px;background:var(--desktop-chrome)
+}
+.theme-options .theme-option{
+  display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:2px 6px;
+  border:1px solid transparent;border-radius:3px;background:transparent;color:var(--soft);font-size:11px
+}
+.theme-options .theme-option:hover{background:var(--hover)}
+.theme-options .theme-option[aria-pressed=true]{background:var(--desktop-active);color:var(--ink);font-weight:var(--weight-emphasis)}
+.theme-option-title{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.theme-option-title svg{flex:none;color:var(--icon-muted)}
+.theme-option-title .theme-selected{color:var(--blue)}
+
+.shortcut-settings-body{margin-top:10px}
+.vault-settings-page .shortcut-settings-heading{display:flex;align-items:center;gap:10px;min-height:28px}
+.vault-settings-page .shortcut-settings-heading h3{margin:0;color:var(--soft);font-size:12px;font-weight:var(--weight-emphasis)}
+.vault-settings-page .settings-text-button{padding:3px 5px;border:0;background:transparent;color:var(--blue);font-size:11px}
+.vault-settings-page .settings-text-button:hover{background:var(--hover)}
+.vault-settings-page .shortcut-settings-list{margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.vault-settings-page .shortcut-settings-list>li{
+  display:grid;grid-template-columns:minmax(82px,125px) max-content;justify-content:start;
+  min-height:29px;padding:0;gap:3px;font-size:11px;color:var(--soft)
+}
+.vault-settings-page .shortcut-settings-list>li+li{border:0}
+.vault-settings-page .shortcut-settings-list .shortcut-binding{
+  min-width:63px;padding:3px 6px;border-color:var(--desktop-divider);background:var(--desktop-chrome);
+  color:var(--soft);font-size:11px
+}
+.vault-settings-page .shortcut-settings-list .shortcut-binding:hover,
+.vault-settings-page .shortcut-settings-list .shortcut-binding[aria-pressed=true]{background:var(--desktop-active);color:var(--ink)}
+
+.vault-settings-page .settings-page-rows{gap:2px;margin:0 -5px;background:transparent}
+.vault-settings-page .settings-page-rows .settings-entry{
+  display:grid;grid-template-columns:16px minmax(0,1fr) 14px;align-items:center;
+  justify-content:start;max-width:410px;min-height:44px;gap:8px;padding:5px;border:0;
+  border-radius:4px;background:transparent;color:var(--soft);font-size:12px
+}
+.vault-settings-page .settings-page-rows .settings-entry:hover{background:var(--hover)}
+.vault-settings-page .settings-entry strong{font-weight:var(--weight-regular)}
+.vault-settings-page .settings-entry small{margin-top:2px;color:var(--muted);font-size:11px;white-space:normal}
+.vault-settings-page .settings-entry>svg{color:var(--icon-muted)}
+
+/* The sign-in dialog keeps its centered layout and quieter desktop proportions. */
+.onboard-login-frame>.onboard-login-content{width:min(442px,calc(100% - 44px))}
+.onboard-login-content>.logoLine{margin-bottom:15px}
+.onboard-login-content .login{padding:19px 21px;border-radius:8px;border-color:var(--desktop-divider);background:var(--desktop-paper)}
+.onboard-login-content .login .step{font-size:11px;letter-spacing:0;color:var(--muted)}
+.onboard-login-content .login h2{font-size:20px}
+.onboard-login-content .login p{margin-bottom:14px;font-size:12px}
+.onboard-login-content .login form .vault-form-control{padding:7px 9px}
+.onboard-login-content .login form .primary{min-height:31px;padding:5px 9px;font-size:12px}
+.onboard-login-content .login .links{margin-top:11px;font-size:11px}
+
+@media(max-width:1100px){
+  .main.desktop-main .desktop-toolbar{gap:9px;padding-inline:12px}
+  .vault-toolbar .desktop-tool{gap:4px;padding-inline:5px}
+  .desktop-search{flex-basis:135px}
+}
+@media(max-width:880px){
+  .vault-toolbar .desktop-tool>span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .vault-toolbar .desktop-tool{width:28px}
+}

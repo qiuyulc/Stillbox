@@ -1,0 +1,52 @@
+import { FilePlus2, FolderInput, FolderPlus, LockKeyhole, Search } from 'lucide-react'
+import type { RefObject } from 'react'
+import { useI18n } from '../../lib/i18n'
+import { describeShortcut } from '../../lib/vault-shortcuts'
+import type { ShortcutBindings } from '../../lib/vault-shortcuts'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+
+export function VaultToolbar({ privateView, busy, search, setSearch, searchInput, shortcuts,
+  importFiles, importFolder, newFolder, move }: {
+  privateView: boolean
+  busy: boolean
+  search: string
+  setSearch: (value: string) => void
+  searchInput: RefObject<HTMLInputElement | null>
+  shortcuts: ShortcutBindings
+  importFiles: () => void
+  importFolder: () => void
+  newFolder: () => void
+  move?: () => void
+}) {
+  const { t } = useI18n()
+  const searchShortcut = describeShortcut(shortcuts.search)
+  const folderShortcut = describeShortcut(shortcuts.newFolder)
+  const importHint = t("锁入会创建加密副本。你可以保留原件，或在锁入成功后移到废纸篓。")
+  return <header className="desktop-toolbar vault-toolbar">
+    <h1>{privateView && <LockKeyhole size={14} aria-hidden="true" />}{privateView ? t("私密目录") : t("文件保险箱")}</h1>
+    <div className="vault-toolbar-actions" role="group" aria-label={t("文件操作")}>
+      <Button variant="vault" className="desktop-tool" title={importHint} disabled={busy} onClick={importFiles}>
+        <FilePlus2 size={15} aria-hidden="true" /><span>{t("锁入文件")}</span>
+      </Button>
+      <Button variant="vault" className="desktop-tool" title={importHint} disabled={busy} onClick={importFolder}>
+        <FolderInput size={15} aria-hidden="true" /><span>{t("锁入文件夹")}</span>
+      </Button>
+      <span className="desktop-toolbar-divider" aria-hidden="true" />
+      <Button variant="vault" className="desktop-tool" disabled={busy} onClick={newFolder}
+        aria-keyshortcuts={folderShortcut.aria} title={t("新建文件夹（{0}）", folderShortcut.label)}>
+        <FolderPlus size={15} aria-hidden="true" /><span>{t("新建文件夹")}</span>
+      </Button>
+      {move && <Button variant="vault" className="desktop-tool" disabled={busy} onClick={move} title={t("移动到…")}>
+        <FolderInput size={15} aria-hidden="true" /><span>{t("移动到…")}</span>
+      </Button>}
+    </div>
+    <div className="desktop-spacer" aria-hidden="true" />
+    <label className="desktop-search">
+      <Search size={14} aria-hidden="true" />
+      <Input ref={searchInput} value={search} onChange={event => setSearch(event.target.value)}
+        placeholder={t("搜索当前目录")} aria-label={t("搜索当前目录")} aria-keyshortcuts={searchShortcut.aria}
+        title={t("搜索当前目录（{0}）", searchShortcut.label)} />
+    </label>
+  </header>
+}

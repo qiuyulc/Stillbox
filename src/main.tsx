@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import App from './App'
 import './App.css'
+import './desktop.css'
 const root = document.getElementById('root')!
 const overlayTitleBar = '__TAURI_INTERNALS__' in window && /Macintosh/.test(navigator.userAgent)
 root.classList.toggle('mac-window-overlay', overlayTitleBar)

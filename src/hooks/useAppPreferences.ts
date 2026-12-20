@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { defaultShortcuts, readLegacyShortcuts } from '../lib/vault-shortcuts'
 import type { ShortcutBindings } from '../lib/vault-shortcuts'
 import type { LanguagePreference } from '../lib/locales'
 
-type AppPreferences = { shortcuts: ShortcutBindings | null; language: LanguagePreference }
+export type AppTheme = 'dark' | 'light' | 'system'
+type AppPreferences = { shortcuts: ShortcutBindings | null; language: LanguagePreference; theme: AppTheme }
 
 const save = (shortcuts: ShortcutBindings, onlyIfMissing: boolean) =>
   invoke<AppPreferences>('save_app_preferences', { shortcuts, onlyIfMissing })
@@ -18,6 +19,24 @@ async function loadPreferences(): Promise<AppPreferences> {
 export function useAppPreferences() {
   const [bindings, setBindings] = useState(() => readLegacyShortcuts() ?? defaultShortcuts)
   const [language, setLanguage] = useState<LanguagePreference>('system')
+  const [theme, setTheme] = useState<AppTheme>('dark')
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    if (theme !== 'system') {
+      root.dataset.theme = theme
+      return
+    }
+
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => { root.dataset.theme = system.matches ? 'dark' : 'light' }
+    sync()
+    system.addEventListener('change', sync)
+    window.addEventListener('focus', sync)
+    return () => {
+      system.removeEventListener('change', sync)
+      window.removeEventListener('focus', sync)
+    }
+  }, [theme])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const initialRequest = useRef<Promise<AppPreferences> | null>(null)
@@ -29,6 +48,7 @@ export function useAppPreferences() {
       stored => {
         if (!active) return
         setLanguage(stored.language)
+        setTheme(stored.theme ?? 'dark')
         if (stored.shortcuts) setBindings(stored.shortcuts)
       },
       () => { if (active) setLoadError('未能读取应用配置，暂用现有快捷键。重新保存可更新本机配置。') },
@@ -48,5 +68,11 @@ export function useAppPreferences() {
     setLoadError('')
   }
 
-  return { bindings, language, loading, loadError, update, updateLanguage }
+  async function updateTheme(next: AppTheme) {
+    const stored = await invoke<AppPreferences>('save_app_theme', { theme: next })
+    setTheme(stored.theme)
+    setLoadError('')
+  }
+
+  return { bindings, language, theme, loading, loadError, update, updateLanguage, updateTheme }
 }

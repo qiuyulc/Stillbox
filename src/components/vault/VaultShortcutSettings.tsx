@@ -14,6 +14,7 @@ export function VaultShortcutSettings({ bindings, update, loading, loadError }: 
 }) {
   const { t, message } = useI18n()
   const description = useId()
+  const heading = useId()
   const [recording, setRecording] = useState<ShortcutAction | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -64,8 +65,13 @@ export function VaultShortcutSettings({ bindings, update, loading, loadError }: 
     void apply({ ...bindings, [action]: binding })
   }
 
-  return <div className="shortcut-settings-body" aria-describedby={description}>
-      <p id={description}>{t("点击右侧按键，再按新的组合。所有仓库共用。")}</p>
+  return <div className="shortcut-settings-body" role="group" aria-labelledby={heading} aria-describedby={description}>
+      <div className="shortcut-settings-heading">
+        <h3 id={heading}>{t("快捷键")}</h3>
+        <Button variant="vault" className="settings-text-button" disabled={loading || saving}
+          onClick={() => void apply(defaultShortcuts)}>{t("恢复默认")}</Button>
+      </div>
+      <p id={description} className="sr-only">{t("点击右侧按键，再按新的组合。所有仓库共用。")}</p>
       <ul className="shortcut-settings-list">
         {shortcutActions.map(action => <li key={action}>
           <span>{t(shortcutNames[action])}</span>
@@ -84,9 +90,6 @@ export function VaultShortcutSettings({ bindings, update, loading, loadError }: 
       </ul>
       {error && <p className="error" role="alert">{message(error)}</p>}
       {loadError && !error && <p className="error" role="status">{message(loadError)}</p>}
-      <div className="shortcut-settings-actions">
-        <Button variant="vault" disabled={loading || saving} onClick={() => void apply(defaultShortcuts)}>{t("恢复默认")}</Button>
-        {(loading || saving) && <small role="status">{saving ? t("正在保存…") : t("正在读取设置…")}</small>}
-      </div>
+      {(loading || saving) && <small className="sr-only" role="status">{saving ? t("正在保存…") : t("正在读取设置…")}</small>}
     </div>
 }

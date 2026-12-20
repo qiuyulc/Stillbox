@@ -148,6 +148,21 @@ const entries = `
 状态|Status
 已加密，安全存储|Encrypted
 移回全部文件|Move Back to All Files
+文件夹已移回全部文件|Folder moved back to All Files
+文件夹已移入私密目录|Folder moved to the Private Folder
+文件夹内容已变更，请取消后重新确认|The folder contents changed. Cancel and confirm again.
+请先确认移动整个文件夹|Confirm moving the entire folder first
+全部文件已有同名项目，未移动|An item with that name already exists in All Files. Nothing was moved.
+私密目录已有同名项目，未移动|An item with that name already exists in the Private Folder. Nothing was moved.
+当前目录里找不到这个项目|This item was not found in the current directory
+请从项目当前所在的目录视图操作|Move the item from its current directory view
+无法移动项目|Could not move the item
+当前仓库已切换，请重新选择要移动的项目|The vault changed. Select the item to move again.
+确认移动|Confirm Move
+暂时无法移动，请重试。|Could not move the item. Please try again.
+整个文件夹及其中的内容将移到私密目录的根目录，不再出现在普通文件列表和搜索中。|The entire folder and its contents will move to the root of the Private Folder and no longer appear in the normal file list or search.
+整个文件夹及其中的内容将移到「全部文件」的根目录，并出现在普通文件列表和搜索中。|The entire folder and its contents will move to the root of All Files and appear in the normal file list and search.
+移入私密目录|Move to Private Folder
 加入私密目录|Move to Private Folder
 正在加载预览…|Loading preview…
 在内存中分片读取，不生成临时明文文件。|Streamed in memory without creating temporary unencrypted files.
@@ -164,6 +179,9 @@ const entries = `
 正在读取设置…|Loading settings…
 私密目录|Private Folder
 文件保险箱|File Vault
+文件操作|File actions
+名称|Name
+{0} 项|Items: {0}
 退出私密目录|Leave Private Folder
 设置|Settings
 立即锁定（{0}）|Lock now ({0})
@@ -210,6 +228,10 @@ const entries = `
 更新当前仓库的登录密码|Change the current vault password
 生成新的恢复助记词，旧助记词随之失效|Generate a new phrase and invalidate the old one
 需要重新输入当前仓库的登录密码|Requires the current vault password
+外观主题|Appearance
+暗色|Dark
+亮色|Light
+无法保存主题，原设置未变。|Could not save the theme. Your previous setting is unchanged.
 界面语言|Language
 跟随系统|Follow System
 无法保存语言设置，原设置未变。|Could not save the language. Your previous setting is unchanged.

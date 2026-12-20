@@ -19,8 +19,8 @@ export function VaultSidebar({ repository, privateView, openSettings, exitPrivat
 }) {
   const { t } = useI18n()
   const shortcut = describeShortcut(lockShortcut)
-  return <aside>
-    <BrandHeader />
+  return <aside className="desktop-sidebar">
+    <BrandHeader compact />
     <Button variant="vault" className={`nav vault-nav-button${showingSettings ? '' : ' active'}`}
       aria-current={showingSettings ? undefined : 'page'} onClick={openWorkspace}>
       <FolderLock size={14} aria-hidden="true" /><span>{privateView ? t("私密目录") : t("文件保险箱")}</span>
