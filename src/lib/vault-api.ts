@@ -74,6 +74,8 @@ export const vaultApi = {
   delete: (id: string, expectedRepository: string, expectedIds: string[]) =>
     invoke<VaultState>('delete_entry', { id, expectedRepository, expectedIds }),
   createFolder: (name: string, parent: FolderId) => invoke<VaultState>('create_folder', { name, parent }),
+  rename: (entry: Entry, name: string, expectedRepository: string, expectedPrivateView: boolean) =>
+    invoke<VaultState>('rename_entry', { id: entry.id, name, expectedName: entry.name, expectedRepository, expectedPrivateView }),
   move: (id: string, targetParent: FolderId) => invoke<VaultState>('move_entry', { id, targetParent }),
   setEntryPrivate: (id: string, privateView: boolean, expectedRepository: string, expectedIds?: string[]) =>
     invoke<VaultState>('set_entry_private', { id, private: privateView, expectedRepository, expectedIds }),

@@ -1,4 +1,4 @@
-use super::Backend;
+use crate::vault_state::Backend;
 use serde::{Deserialize, Serialize};
 use std::{
     sync::{Arc, Condvar, Mutex},

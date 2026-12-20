@@ -1,7 +1,8 @@
-use super::{
-    file_operations::{read_verified_chunks, rename_noreplace, sync_directory},
-    has_repository_markers, is_alias, load_index, lock_metadata, read_meta, transfer::Progress,
-    INDEX_MAGIC,
+use crate::{
+    file_operations::{read_verified_chunks, rename_noreplace},
+    repositories::{has_repository_markers, is_alias},
+    transfer::Progress,
+    vault_storage::{atomic_write, load_index, lock_metadata, read_meta, sync_directory, INDEX_MAGIC},
 };
 use base64::{engine::general_purpose::STANDARD_NO_PAD, Engine};
 use chrono::Local;
@@ -166,7 +167,7 @@ pub(super) fn create(repository: &Path, parent: &Path, key: &[u8; 32], progress:
         })?;
     }
     let encoded = serde_json::to_vec(&manifest).map_err(|e| e.to_string())?;
-    super::atomic_write(&output.join(MARKER), &encoded)?;
+    atomic_write(&output.join(MARKER), &encoded)?;
     progress.stage("finishingBackup", None, None);
     sync_directory(&data);
     sync_directory(&output);
@@ -211,7 +212,12 @@ pub(super) fn restore(source: &Path, parent: &Path, progress: &mut Progress) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{encrypt_file, file_operations, open_dek, rewrap_password, save_index, VaultEntry, VaultIndex, VaultMeta, PRIVATE_PARENT};
+    use crate::{
+        file_operations,
+        vault_auth::{open_dek, rewrap_password},
+        vault_state::{VaultEntry, VaultIndex, VaultMeta, PRIVATE_PARENT},
+        vault_storage::{encrypt_file, save_index},
+    };
 
     const KEY: [u8; 32] = [67; 32];
     const PASSWORD: &str = "fixture-only vault password";

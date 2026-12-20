@@ -1,8 +1,9 @@
-use super::{
-    encrypt_file_reporting, has_repository_markers, is_alias, load_index, lock_metadata, same_volume,
-    save_index, VaultEntry, VaultIndex, CHUNK_SIZE, FILE_MAGIC, PRIVATE_PARENT,
+use crate::{
+    repositories::{has_repository_markers, is_alias, same_volume},
+    transfer::Progress,
+    vault_state::{VaultEntry, VaultIndex, PRIVATE_PARENT},
+    vault_storage::{encrypt_file_reporting, load_index, lock_metadata, save_index, sync_directory, CHUNK_SIZE, FILE_MAGIC},
 };
-use super::transfer::Progress;
 use chacha20poly1305::{
     aead::{Aead, KeyInit},
     Key, XChaCha20Poly1305, XNonce,
@@ -664,13 +665,6 @@ pub(super) fn rename_noreplace(_source: &Path, _target: &Path) -> io::Result<()>
         io::ErrorKind::Unsupported,
         "安全保存暂不支持该平台",
     ))
-}
-
-pub(super) fn sync_directory(path: &Path) {
-    #[cfg(unix)]
-    let _ = File::open(path).and_then(|dir| dir.sync_all());
-    #[cfg(not(unix))]
-    let _ = path;
 }
 
 #[cfg(test)]

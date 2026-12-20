@@ -1,4 +1,4 @@
-use super::{Backend, PreviewResult};
+use crate::vault_state::{Backend, PreviewResult};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::Deserialize;
 use std::{collections::HashMap, path::Path, sync::OnceLock};
@@ -59,7 +59,7 @@ pub(super) fn preview(app: &Backend, id: &str) -> Result<PreviewResult, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{encrypt_file, VaultEntry, VaultIndex};
+    use crate::{vault_state::{VaultEntry, VaultIndex}, vault_storage::encrypt_file};
     use std::fs;
 
     #[test]

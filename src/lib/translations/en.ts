@@ -23,6 +23,15 @@ const entries = `
 关闭|Close
 选择目标文件夹|Choose a destination folder
 新建文件夹|New Folder
+重命名|Rename
+新名称|New name
+正在重命名…|Renaming…
+请输入新名称|Enter a new name
+名称包含不支持的字符|The name contains unsupported characters
+未能完成重命名，请重试|Could not rename the item. Try again.
+项目名称已变化，请重新打开重命名窗口|The item name changed. Reopen Rename and try again.
+目录视图或仓库已切换，请重新选择要重命名的项目|The vault or folder view changed. Select the item again.
+已重命名|Renamed
 {0}目录|{0} folder tree
 {0}根目录|{0} root
 目标位置|Destination

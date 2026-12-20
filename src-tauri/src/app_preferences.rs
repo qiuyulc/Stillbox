@@ -101,7 +101,7 @@ impl Default for Preferences {
 }
 
 fn path() -> PathBuf {
-    super::config_path().with_file_name("preferences.json")
+    crate::repositories::config_path().with_file_name("preferences.json")
 }
 
 fn read_at(path: &Path) -> Result<Preferences, String> {
@@ -127,7 +127,7 @@ fn commit(path: &Path, prefs: &Preferences) -> Result<(), String> {
         .ok_or_else(|| "应用设置目录无效".to_string())?;
     fs::create_dir_all(parent).map_err(|_| "无法创建应用设置目录".to_string())?;
     let data = serde_json::to_vec_pretty(prefs).map_err(|_| "无法保存应用设置".to_string())?;
-    super::atomic_write(path, &data).map_err(|_| "无法保存应用设置，原配置未更改".to_string())
+    crate::vault_storage::atomic_write(path, &data).map_err(|_| "无法保存应用设置，原配置未更改".to_string())
 }
 
 fn save_at(
