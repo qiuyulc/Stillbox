@@ -1,8 +1,11 @@
 import { useI18n } from '../../lib/i18n'
-import { useCallback, useEffect, useRef } from 'react'
-import { ChevronRight, Eye, File, FileImage, FileVideo, Folder, FolderOpen, Info, SearchX } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { ChevronDown, ChevronRight, ChevronUp, Eye, File, FileImage, FileVideo, Folder, FolderInput, FolderOpen, Info, RotateCcw, SearchX } from 'lucide-react'
+import { useVaultDrop } from '../../hooks/useVaultDrop'
 import { canPreview } from '../../lib/preview-formats'
 import { formatFileSize } from '../../lib/format-file-size'
+import { defaultVaultSort } from '../../lib/vault-sort'
+import type { VaultSort, VaultSortField } from '../../lib/vault-sort'
 import type { Entry, FolderId } from '../../lib/vault-api'
 import type { FileMenu } from '../../hooks/useVaultWorkspace'
 import { Breadcrumb } from '../ui/breadcrumb'
@@ -10,10 +13,13 @@ import { Button } from '../ui/button'
 
 const FOLDER_CLICK_WINDOW = 500
 
-export function VaultFileList({ entries, selected, breadcrumbs, search, setSearch, select, showInfo, navigate, openPreview, openMenu, importFiles, busy }: {
+export function VaultFileList({ entries, selected, breadcrumbs, sort, sortBy, resetSort, search, setSearch, select, showInfo, navigate, openPreview, openMenu, importFiles, dropFiles, allowDrop, busy }: {
   entries: Entry[]
   selected: string | null
   breadcrumbs: { id: FolderId; label: string }[]
+  sort: VaultSort
+  sortBy: (field: VaultSortField) => void
+  resetSort: () => void
   search: string
   setSearch: (search: string) => void
   select: (entry: Entry) => void
@@ -22,9 +28,18 @@ export function VaultFileList({ entries, selected, breadcrumbs, search, setSearc
   openPreview: (entry: Entry) => void
   openMenu: (menu: FileMenu) => void
   importFiles: () => void
+  dropFiles: (paths: string[]) => void
+  allowDrop: boolean
   busy: boolean
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const dates = useMemo(() => new Intl.DateTimeFormat(locale, {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }), [locale])
+  const sortChanged = sort.field !== defaultVaultSort.field || sort.direction !== defaultVaultSort.direction
+  const dateHeading = useRef<HTMLButtonElement>(null)
+  const dropArea = useRef<HTMLElement>(null)
+  const dropActive = useVaultDrop(dropArea, allowDrop, dropFiles)
   const folderClick = useRef<number | undefined>(undefined)
   const cancelFolderClick = useCallback(() => {
     window.clearTimeout(folderClick.current)
@@ -59,16 +74,45 @@ export function VaultFileList({ entries, selected, breadcrumbs, search, setSearc
     return File
   }
 
-  return <section className="card files vault-work-pane">
-    <Breadcrumb items={breadcrumbs} onNavigate={openFolder} />
-    <div className="desktop-file-columns" aria-hidden="true">
-      <span>{t("名称")}</span><span>{t("大小")}</span><span />
+  function sortColumn(field: VaultSortField, label: string) {
+    const active = sort.field === field
+    const Icon = sort.direction === 'asc' ? ChevronUp : ChevronDown
+    const order = sort.direction === 'asc' ? t("升序") : t("降序")
+    const desc = active ? t("按{0}排序，当前{1}，点击反转", label, order) : t("按{0}排序", label)
+    return <Button ref={field === 'date' ? dateHeading : undefined} variant="vault" className={'file-sort-column file-sort-' + field}
+      aria-label={desc} aria-pressed={active} title={desc} onClick={() => {
+        cancelFolderClick()
+        sortBy(field)
+      }}>
+      <span>{label}</span><Icon className="file-sort-indicator" size={10} aria-hidden="true" />
+    </Button>
+  }
+
+  return <section ref={dropArea} className="card files vault-work-pane vault-drop-area"
+    onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
+    <div className="vault-list-pathbar">
+      <Breadcrumb items={breadcrumbs} onNavigate={openFolder} />
+      {sortChanged && <Button variant="vault" className="vault-reset-sort" onClick={() => {
+        cancelFolderClick()
+        dateHeading.current?.focus({ preventScroll: true })
+        resetSort()
+      }}>
+        <RotateCcw size={12} aria-hidden="true" /><span>{t("重置排序")}</span>
+      </Button>}
+    </div>
+    <div className="desktop-file-columns" role="group" aria-label={t("文件排序")}>
+      {sortColumn('name', t("名称"))}
+      {sortColumn('size', t("大小"))}
+      {sortColumn('date', t("添加日期"))}
+      <span aria-hidden="true" />
     </div>
     <div className="list">
       {entries.length ? entries.map(entry => {
         const Icon = iconFor(entry)
         const previewable = canPreview(entry)
         const ActionIcon = entry.is_dir ? ChevronRight : previewable ? Eye : Info
+        const added = Date.parse(entry.created_at)
+        const validDate = Number.isFinite(added)
         return (
         <div className={'row ' + (selected === entry.id ? 'sel' : '')} key={entry.id}
           onClick={event => chooseRow(entry, event.detail)}
@@ -85,6 +129,9 @@ export function VaultFileList({ entries, selected, breadcrumbs, search, setSearc
             <b title={entry.name}>{entry.name}</b>
           </div>
           <small className="desktop-file-size">{entry.is_dir ? '—' : formatFileSize(entry.size)}</small>
+          {validDate
+            ? <time className="desktop-file-date" dateTime={entry.created_at} title={new Date(added).toLocaleString(locale)}>{dates.format(added)}</time>
+            : <span className="desktop-file-date">—</span>}
           <Button variant="vault" className="row-action" aria-label={entry.is_dir ? t("打开 {0}", entry.name) : previewable ? t("预览 {0}", entry.name) : t("查看 {0} 的文件信息", entry.name)}
             onClick={event => {
               event.stopPropagation()
@@ -92,16 +139,20 @@ export function VaultFileList({ entries, selected, breadcrumbs, search, setSearc
               else { cancelFolderClick(); if (previewable) openPreview(entry); else showInfo(entry) }
             }}
             onDoubleClick={event => event.stopPropagation()}>
-            <ActionIcon size={14} /> {entry.is_dir ? t("打开") : previewable ? t("预览") : t("信息")}
+            <ActionIcon size={14} aria-hidden="true" /><span>{entry.is_dir ? t("打开") : previewable ? t("预览") : t("信息")}</span>
           </Button>
         </div>
         )
       }) : <div className="files-empty">
         <div className="files-empty-icon">{search ? <SearchX size={25} aria-hidden="true" /> : <FolderOpen size={27} aria-hidden="true" />}</div>
         <div className="files-empty-title">{search ? t("没有匹配的文件") : t("这里还没有文件")}</div>
+        {!search && <p className="vault-drop-tip">{t("也可以把文件或文件夹拖到这里。")}</p>}
         <Button variant="vault" className="files-empty-action" disabled={busy}
           onClick={() => search ? setSearch('') : importFiles()}>{search ? t("清除搜索") : t("锁入文件")}</Button>
       </div>}
     </div>
+    {dropActive && <div className="vault-drop-indicator" role="status">
+      <span><FolderInput size={16} aria-hidden="true" />{t("松开后锁入当前目录")}</span>
+    </div>}
   </section>
 }

@@ -58,17 +58,43 @@
 .desktop-main .resize-handle::after{background:var(--icon-muted);opacity:.45}
 .desktop-main .folder-breadcrumb{min-height:34px;padding:3px 14px;border-bottom:1px solid var(--desktop-divider);background:var(--desktop-paper)}
 .desktop-main .folder-breadcrumb ol{min-height:26px}
+.vault-list-pathbar{display:flex;flex:none;align-items:center;border-bottom:1px solid var(--desktop-divider)}
+.desktop-main .vault-list-pathbar .folder-breadcrumb{flex:1;min-width:0;border-bottom:0}
+.vault-list-pathbar .vault-reset-sort{
+  flex:none;display:inline-flex;align-items:center;gap:5px;margin-inline-end:12px;padding:3px 5px;
+  border:0;background:transparent;color:var(--muted);font-size:10px
+}
+.vault-list-pathbar .vault-reset-sort:hover{background:transparent;color:var(--ink)}
+.vault-reset-sort svg{flex:none;color:var(--icon-muted)}
 .desktop-main .breadcrumb-current{font-size:12px}
-.desktop-main .files{--desktop-columns:minmax(0,1fr) 62px 75px}
+.desktop-main .files{container-type:inline-size;--desktop-columns:minmax(0,1fr) 60px 82px 56px}
 .desktop-file-columns,.desktop-main .list .row{
-  display:grid;grid-template-columns:var(--desktop-columns);align-items:center;column-gap:12px;padding-inline:17px
+  display:grid;grid-template-columns:var(--desktop-columns);align-items:center;column-gap:9px;padding-inline:14px
 }
 .desktop-file-columns{
   flex:none;min-height:27px;border-bottom:1px solid var(--desktop-divider);
   background:var(--desktop-chrome);color:var(--muted);font-size:10px;font-weight:var(--weight-emphasis)
 }
-.desktop-file-columns>span:first-child{padding-inline-start:24px}
-.desktop-file-columns>span:nth-child(2),.desktop-file-size{text-align:end}
+.desktop-file-columns .file-sort-column{
+  display:inline-flex;align-items:center;justify-content:flex-start;gap:3px;min-width:0;
+  padding:2px 1px;border:0;border-radius:0;background:transparent;color:var(--muted);font-size:10px;font-weight:var(--weight-regular);text-align:start
+}
+.desktop-file-columns .file-sort-column:first-child{margin-inline-start:24px}
+.desktop-file-columns .file-sort-column.file-sort-size,.desktop-file-columns .file-sort-column.file-sort-date{justify-content:flex-end}
+.file-sort-column span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-sort-column .file-sort-indicator{flex:none;visibility:hidden;color:var(--icon-muted)}
+.desktop-file-columns .file-sort-column:hover,.desktop-file-columns .file-sort-column[aria-pressed=true]{background:transparent;color:var(--ink)}
+.file-sort-column[aria-pressed=true] .file-sort-indicator{visibility:visible}
+.desktop-file-columns .file-sort-column:focus-visible{outline:1px solid var(--accent);outline-offset:2px;box-shadow:none}
+.desktop-file-size,.desktop-file-date{text-align:end}
+.desktop-main .desktop-file-date{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+@container (max-width:400px){
+  .desktop-file-columns,.desktop-main .list .row{
+    grid-template-columns:minmax(0,1fr) 45px 71px 26px;column-gap:6px;padding-inline:8px
+  }
+  .desktop-main .list .row .row-action span{display:none}
+  .desktop-main .desktop-file-date{font-size:10px}
+}
 .desktop-main .list{padding:0}
 .desktop-main .list .row{height:34px;padding-block:0;border-bottom:1px solid var(--line-faint)}
 .desktop-main .list .row:nth-child(even){background:var(--desktop-stripe)}
@@ -210,11 +236,11 @@
 
 .entry-preview-hint{margin:12px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
 
-.delete-confirmation{
+.compact-dialog{
   width:min(380px,calc(100vw - 32px));padding:19px 20px 16px;border-radius:9px;
   box-shadow:0 12px 38px var(--modal-shadow)
 }
-.delete-confirmation h2{margin:0 0 12px;font-size:16px;font-weight:var(--weight-title);line-height:1.35;color:var(--ink-strong)}
+.compact-dialog h2{margin:0 0 12px;font-size:16px;font-weight:var(--weight-title);line-height:1.35;color:var(--ink-strong)}
 .delete-confirmation-item{
   display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);
   border-radius:5px;background:var(--sunken);color:var(--ink);font-size:12px;line-height:1.45
@@ -222,8 +248,20 @@
 .delete-confirmation-item svg{flex:none;color:var(--icon-muted)}
 .delete-confirmation-item bdi{min-width:0;overflow-wrap:anywhere}
 .delete-confirmation-note{margin:9px 0 0;color:var(--muted);font-size:12px;line-height:1.55}
-.delete-confirmation-error{margin:9px 0 0;color:var(--danger-ink);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
-.delete-confirmation-actions{display:flex;justify-content:end;flex-wrap:wrap;gap:7px;margin:15px 0 0}
-.delete-confirmation-actions button{min-height:29px;padding:4px 10px;font-size:12px}
-.delete-confirmation-actions .delete-confirmation-submit{background:var(--danger-surface);border-color:var(--danger-border);color:var(--danger-ink)}
-.delete-confirmation-actions .delete-confirmation-submit:not(:disabled):hover{background:var(--danger-hover);color:var(--danger-ink);border-color:var(--danger-edge)}
+.compact-dialog-error{margin:9px 0 0;color:var(--danger-ink);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.compact-dialog-actions{display:flex;justify-content:end;flex-wrap:wrap;gap:7px;margin:15px 0 0}
+.compact-dialog-actions button{min-height:29px;padding:4px 10px;font-size:12px}
+.compact-dialog-actions .delete-confirmation-submit{background:var(--danger-surface);border-color:var(--danger-border);color:var(--danger-ink)}
+.compact-dialog-actions .delete-confirmation-submit:not(:disabled):hover{background:var(--danger-hover);color:var(--danger-ink);border-color:var(--danger-edge)}
+
+.vault-drop-area{position:relative}
+.vault-drop-indicator{
+  position:absolute;inset:4px;z-index:2;display:grid;place-items:center;
+  pointer-events:none;border:1px dashed var(--accent);border-radius:5px;background:color-mix(in srgb,var(--surface) 88%,transparent)
+}
+.vault-drop-indicator span{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;color:var(--ink);background:var(--control);border:1px solid var(--line);border-radius:6px;font-size:12px}
+.vault-drop-indicator svg{color:var(--blue)}
+.vault-drop-tip{margin:0;color:var(--muted);font-size:11px}
+
+.compact-dialog-label{display:block;margin:0 0 5px;color:var(--muted);font-size:12px}
+.compact-dialog .vault-form-control{padding:7px 9px;font-size:13px}

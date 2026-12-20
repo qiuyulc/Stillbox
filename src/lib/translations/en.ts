@@ -28,6 +28,7 @@ const entries = `
 目标位置|Destination
 尚未选择|No folder selected
 新建位置：|Create in:
+暂时无法创建文件夹，请重试。|Could not create the folder. Please try again.
 文件夹名称|Folder name
 例如：工作资料|e.g. Work files
 取消新建|Cancel creation
@@ -139,6 +140,8 @@ const entries = `
 没有匹配的文件|No matching files
 这里还没有文件|No files here yet
 清除搜索|Clear Search
+也可以把文件或文件夹拖到这里。|You can also drag files or folders here.
+松开后锁入当前目录|Drop to import into this folder
 锁入文件|Import Files
 读取视频信息…|Loading video information…
 视频服务启动失败|Could not start video playback
@@ -148,6 +151,14 @@ const entries = `
 类型|Type
 文件|File
 大小|Size
+添加日期|Date Added
+添加时间|Added
+重置排序|Reset sort
+文件排序|Sort files
+按{0}排序|Sort by {0}
+按{0}排序，当前{1}，点击反转|Sort by {0}, currently {1}; reverse order
+升序|ascending
+降序|descending
 创建时间|Created
 状态|Status
 已加密，安全存储|Encrypted

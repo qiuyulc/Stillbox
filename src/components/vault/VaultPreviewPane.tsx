@@ -76,7 +76,7 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
         <dl>
           <dt>{t("类型")}</dt><dd>{entry.is_dir ? t("文件夹") : entry.name.split('.').pop() || t("文件")}</dd>
           <dt>{t("大小")}</dt><dd>{entry.is_dir ? '—' : formatFileSize(entry.size)}</dd>
-          <dt>{t("创建时间")}</dt><dd>{entry.created_at ? new Date(entry.created_at).toLocaleString(locale) : '—'}</dd>
+          <dt>{t("添加时间")}</dt><dd>{entry.created_at ? new Date(entry.created_at).toLocaleString(locale) : '—'}</dd>
           <dt>{t("状态")}</dt><dd>{t("已加密，安全存储")}</dd>
         </dl>
         {unavailableReason && <p className="entry-preview-hint">{unavailableReason}</p>}

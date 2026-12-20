@@ -1,7 +1,7 @@
 import { listen } from '@tauri-apps/api/event'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { I18nProvider } from './lib/i18n'
+import { I18nProvider } from './lib/I18nProvider'
 import { LanguageSelector } from './components/LanguageSelector'
 import { useAppPreferences } from './hooks/useAppPreferences'
 import { RepositoryDialog } from './components/RepositoryDialog'

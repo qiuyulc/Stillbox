@@ -48,9 +48,11 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
   const error = files.error || state.error
   const searchInput = useRef<HTMLInputElement>(null)
   const openNewFolder = useCallback(() => setFolderDialog(true), [])
+  const blocked = sessionBusy || files.busy || Boolean(showingSettings || settingsDialog || folderDialog ||
+    moveEntry || deletePlan || privacyPlan || files.plan || files.menu)
   useVaultShortcuts({
     bindings, searchInput, newFolder: openNewFolder, lock: onLock,
-    blocked: sessionBusy || files.busy || Boolean(showingSettings || settingsDialog || folderDialog || moveEntry || deletePlan || privacyPlan || files.plan || files.menu),
+    blocked,
   })
 
   function openSettings() {
@@ -96,8 +98,9 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
       <Group orientation="horizontal" className="grid desktop-workspace">
         <Panel id="files" defaultSize={preview ? '54%' : '100%'} minSize="300px">
           <VaultFileList entries={files.visibleEntries} selected={files.selected} breadcrumbs={files.breadcrumbs}
-            search={files.search} setSearch={files.setSearch} select={files.select} showInfo={files.showInfo} navigate={files.navigateFolder}
-            openPreview={files.openPreview} openMenu={files.setMenu} importFiles={() => files.pickImport('files')} busy={files.busy} />
+            sort={files.sort} sortBy={files.sortBy} resetSort={files.resetSort} search={files.search} setSearch={files.setSearch} select={files.select} showInfo={files.showInfo} navigate={files.navigateFolder}
+            openPreview={files.openPreview} openMenu={files.setMenu} importFiles={() => files.pickImport('files')}
+            dropFiles={files.dropImport} allowDrop={!blocked} busy={files.busy} />
         </Panel>
         {preview && <Separator className="resize-handle" />}
         {preview && entry && <Panel id="preview" defaultSize="46%" minSize="300px">
@@ -117,7 +120,7 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
     {showingSettings && settingsDialog === 'password' && <PasswordDialog onClose={() => setSettingsDialog(null)}
       onChange={async input => { onState(await vaultApi.changePassword(input)) }} />}
     {showingSettings && settingsDialog === 'recovery' && <RecoveryKeyDialog onClose={() => setSettingsDialog(null)} onRegenerate={vaultApi.regenerateRecovery} />}
-    {folderDialog && <FolderDialog close={() => setFolderDialog(false)} create={name => files.run(() => vaultApi.createFolder(name, files.parent))} />}
+    {folderDialog && <FolderDialog close={() => setFolderDialog(false)} create={async name => Boolean(await files.run(() => vaultApi.createFolder(name, files.parent), false))} />}
     {moveEntry && <MoveDialog key={moveEntry.id} entries={state.entries} entry={moveEntry} rootLabel={state.private_view ? t("私密目录") : t("保险箱")}
       error={error} onClose={() => setMoveEntry(null)}
       onCreateFolder={async (name, parent) => (await files.run(() => vaultApi.createFolder(name, parent)))?.entries ?? null}

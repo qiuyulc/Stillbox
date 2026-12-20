@@ -1,5 +1,7 @@
 import { useI18n } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { defaultVaultSort, nextVaultSort, sortVaultEntries } from '../lib/vault-sort'
+import type { VaultSortField } from '../lib/vault-sort'
 import { canPreview } from '../lib/preview-formats'
 import { errorMessage, vaultApi } from '../lib/vault-api'
 import type { Entry, FolderId, Preview, TransferUpdate, VaultState } from '../lib/vault-api'
@@ -14,11 +16,12 @@ export type ImportKind = 'files' | 'folder'
 type ImportPlan = { paths: string[]; parent: FolderId; target: string; repository: string; privateView: boolean }
 
 export function useVaultWorkspace(state: VaultState, onState: (value: VaultState) => void) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [parent, setParent] = useState<FolderId>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [preview, setPreview] = useState<PreviewState | null>(null)
   const [search, setSearch] = useState('')
+  const [sort, setSort] = useState(defaultVaultSort)
   const [menu, setMenu] = useState<FileMenu | null>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
   const [busy, setBusy] = useState(false)
@@ -48,10 +51,17 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
 
   const current = state.entries.find(entry => entry.id === selected)
   const visibleEntries = useMemo(() => {
-    const query = search.toLocaleLowerCase()
-    return state.entries.filter(entry => (entry.parent || null) === parent &&
-      (!query || entry.name.toLocaleLowerCase().includes(query)))
-  }, [state.entries, parent, search])
+    const query = search.toLocaleLowerCase(locale)
+    const matching = state.entries.filter(entry => (entry.parent || null) === parent &&
+      (!query || entry.name.toLocaleLowerCase(locale).includes(query)))
+    return sortVaultEntries(matching, sort, locale)
+  }, [state.entries, parent, search, sort, locale])
+
+  function sortBy(field: VaultSortField) {
+    setSort(previous => nextVaultSort(previous, field))
+  }
+
+  function resetSort() { setSort(defaultVaultSort) }
 
   const breadcrumbs = useMemo(() => {
     const folders = new Map(state.entries.filter(entry => entry.is_dir).map(entry => [entry.id, entry]))
@@ -119,15 +129,30 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     }
   }
 
+  function prepareImport(paths: string[], target: Entry | undefined) {
+    const unique = [...new Set(paths.filter(path => path.length > 0))]
+    if (!unique.length || !alive.current || pending.current || plan) return
+    setPlan({
+      paths: unique, parent: target?.id ?? null,
+      target: target?.name ?? (state.private_view ? t("私密目录") : t("全部文件")),
+      repository: state.repository, privateView: state.private_view,
+    })
+  }
+
+  function dropImport(paths: string[]) {
+    if (picking.current) return
+    // Dropping on the list always means the open directory, not a highlighted row.
+    prepareImport(paths, state.entries.find(entry => entry.id === parent && entry.is_dir))
+  }
+
   async function pickImport(kind: ImportKind) {
-    if (picking.current || pending.current) return
+    if (picking.current || pending.current || plan) return
     picking.current = true
     try {
       const result = kind === 'files' ? await vaultApi.pickFiles() : await vaultApi.pickFolder()
       const paths = Array.isArray(result) ? result : result ? [result] : []
-      if (!paths.length || !alive.current) return
       const target = current?.is_dir ? current : state.entries.find(entry => entry.id === parent && entry.is_dir)
-      setPlan({ paths, parent: target?.id ?? null, target: target?.name ?? (state.private_view ? t("私密目录") : t("全部文件")), repository: state.repository, privateView: state.private_view })
+      prepareImport(paths, target)
     } catch (reason) {
       if (alive.current) setError(errorMessage(reason))
     } finally {
@@ -218,8 +243,8 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   }
 
   return {
-    parent, selected, current, visibleEntries, breadcrumbs, preview, search, setSearch, menu, setMenu, plan,
-    closePlan: () => setPlan(null), pickImport, importPlan, exportEntry, remove, changeEntryPrivacy, select, navigateFolder,
+    parent, selected, current, visibleEntries, breadcrumbs, preview, search, setSearch, sort, sortBy, resetSort, menu, setMenu, plan,
+    closePlan: () => setPlan(null), pickImport, dropImport, importPlan, exportEntry, remove, changeEntryPrivacy, select, navigateFolder,
     showInfo, openPreview, closePreview, run, busy, error, progress, transfer, backupVault, backupPath, backupError,
   }
 }
