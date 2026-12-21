@@ -4,9 +4,9 @@
 
 简体中文 · [English](README.en.md)
 
-**[下载 Stillbox v0.1.3](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.3)** · [查看所有版本](https://github.com/qiuyulc/Stillbox/releases)
+**[下载 Stillbox v0.1.4](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.4)** · [查看所有版本](https://github.com/qiuyulc/Stillbox/releases)
 
-仅适用于 Apple 芯片 Mac（arm64）。此版本为预发行版，未经 Apple 公证。在发布页的 **Assets** 下下载 `Stillbox_0.1.3_aarch64.dmg`；`Source code` 不是安装包。
+仅适用于 Apple 芯片 Mac（arm64）。此版本为预发行版，未经 Apple 公证。在发布页的 **Assets** 下下载 `Stillbox_0.1.4_aarch64.dmg`；`Source code` 不是安装包。
 
 ![Stillbox 的文件列表与图片缩略图](docs/screenshots/workspace-zh-CN.png)
 
