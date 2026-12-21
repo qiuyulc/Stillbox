@@ -39,6 +39,7 @@ export function AppAbout() {
     <h2>{t("关于")}</h2>
     <p className="settings-about-version">
       Stillbox <span>{version === null ? '…' : version ? t("版本 {0}", version) : t("版本不可用")}</span>
+      <span className="settings-about-author">{t("开发者：{0}", "qiuyulc")}</span>
     </p>
     <div className="settings-page-rows">
       <Button type="button" variant="vault" className="settings-entry" onClick={openReleases} disabled={opening}>

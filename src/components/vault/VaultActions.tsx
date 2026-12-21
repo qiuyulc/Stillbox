@@ -72,7 +72,7 @@ function EntryNameDialog({ entry, close, save }: { entry?: Entry; close: () => v
   </CompactDialog>
 }
 
-export function VaultContextMenu({ menu, close, openPreview, showInfo, navigate, move, restore, rename, remove }: {
+export function VaultContextMenu({ menu, close, openPreview, showInfo, navigate, move, restore, rename, remove, moveBatch, removeBatch }: {
   menu: FileMenu
   close: () => void
   openPreview: (entry: Entry) => void
@@ -82,6 +82,8 @@ export function VaultContextMenu({ menu, close, openPreview, showInfo, navigate,
   restore: (entry: Entry) => void
   rename: (entry: Entry) => void
   remove: (entry: Entry) => void
+  moveBatch: () => void
+  removeBatch: () => void
 }) {
   const { t } = useI18n()
   const { entry, x, y } = menu
@@ -93,9 +95,13 @@ export function VaultContextMenu({ menu, close, openPreview, showInfo, navigate,
     const bounds = element.getBoundingClientRect()
     element.style.left = Math.max(0, Math.min(x, window.innerWidth - bounds.width)) + 'px'
     element.style.top = Math.max(0, Math.min(y, window.innerHeight - bounds.height)) + 'px'
-  }, [entry, t, x, y])
+  }, [entry, menu.batch, t, x, y])
   const run = (callback: () => void) => { close(); callback() }
   return <div ref={menuElement} className="context-menu" style={{ left: x, top: y }} onMouseDown={event => event.stopPropagation()}>
+    {menu.batch ? <>
+      <Button variant="vault" onClick={() => run(moveBatch)}>{t("批量移动…")}</Button>
+      <Button variant="vault" className="context-danger" onClick={() => run(removeBatch)}>{t("批量删除…")}</Button>
+    </> : <>
     {entry.is_dir
       ? <Button variant="vault" onClick={() => run(() => navigate(entry.id))}>{t("打开文件夹")}</Button>
       : previewable ? <Button variant="vault" onClick={() => run(() => openPreview(entry))}>{t("预览")}</Button> : null}
@@ -104,5 +110,6 @@ export function VaultContextMenu({ menu, close, openPreview, showInfo, navigate,
     <Button variant="vault" onClick={() => run(() => move(entry))}>{t("移动到…")}</Button>
     {!entry.is_dir && <Button variant="vault" onClick={() => run(() => restore(entry))}>{t("恢复到明文位置")}</Button>}
     <Button variant="vault" className="context-danger" onClick={() => run(() => remove(entry))}>{t("删除")}</Button>
+    </>}
   </div>
 }

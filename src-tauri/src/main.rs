@@ -14,12 +14,14 @@ mod vault_entries;
 mod vault_state;
 mod vault_storage;
 mod video_preview;
+#[cfg(target_os = "macos")]
+mod window_lifecycle;
 
 use std::sync::{Arc, Mutex};
 use vault_state::Backend;
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .manage(Arc::new(Mutex::new(Backend::new())))
         .manage(focus_lock::FocusLock::default())
@@ -57,16 +59,28 @@ fn main() {
             vault_entries::import_paths,
             vault_entries::create_folder,
             vault_entries::move_entry,
+            vault_entries::move_entries,
             vault_entries::rename_entry,
             vault_entries::set_entry_private,
             vault_entries::preview,
             vault_entries::export_entry,
             vault_entries::delete_entry,
+            vault_entries::delete_entries,
             backup_commands::backup_vault,
             backup_commands::restore_vault_backup,
             video_preview::get_video_url,
             video_preview::close_video_url,
-        ])
+        ]);
+
+    #[cfg(target_os = "macos")]
+    builder
+        .manage(window_lifecycle::WindowLifecycle::default())
+        .build(tauri::generate_context!())
+        .expect("启动 Stillbox 失败")
+        .run(window_lifecycle::handle_event);
+
+    #[cfg(not(target_os = "macos"))]
+    builder
         .run(tauri::generate_context!())
         .expect("启动 Stillbox 失败");
 }

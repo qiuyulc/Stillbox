@@ -1,34 +1,39 @@
 import { useI18n } from '../lib/i18n'
-import { Check, ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, HardDrive, X } from 'lucide-react'
+import { Check, ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, HardDrive } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { VaultSettingsDialog } from './vault/VaultSettingsDialog'
 
 type Entry = { id: string; parent?: string | null; name: string; is_dir: boolean }
 type Props = {
   rootLabel?: string
   entries: Entry[]
-  entry: Entry
+  items: Entry[]
+  sourceParent: string | null
   error?: string
   onClose: () => void
   onCreateFolder: (name: string, parent: string | null) => Promise<Entry[] | null>
-  onMove: (id: string, target: string | null) => Promise<unknown>
+  onMove: (target: string | null) => Promise<unknown>
 }
 
 const ROOT = ''
 
-export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFolder, rootLabel: suppliedRootLabel }: Props) {
+export function MoveDialog({ entries, items, sourceParent: source, error, onClose, onMove, onCreateFolder, rootLabel: suppliedRootLabel }: Props) {
   const { t, message, locale } = useI18n()
   const rootLabel = suppliedRootLabel ?? t("保险箱")
-  const dialog = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
+  const tree = useRef<HTMLUListElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
+  const selectionId = useId()
   const newFolderButton = useRef<HTMLButtonElement>(null)
   const newFolderNameId = useId()
   const newFolderErrorId = useId()
   const revealCreated = useRef(false)
   const submitting = useRef(false)
-  const sourceParent = entry.parent ?? ROOT
+  const sourceParent = source ?? ROOT
+  const movingFolders = new Set(items.filter(item => item.is_dir).map(item => item.id))
+  const itemLabel = items.length === 1 ? items[0].name : t("已选 {0} 项", items.length)
 
   const { byId, byParent } = useMemo(() => {
     const collator = new Intl.Collator(locale, { numeric: true })
@@ -62,19 +67,14 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
   const [folderName, setFolderName] = useState('')
   const [localError, setLocalError] = useState('')
   const treeLocked = pending !== null || creatingUnder !== null
-  const canMove = !treeLocked && target !== null && target !== sourceParent && target !== entry.id &&
-    (target === ROOT || byId.has(target)) && (!entry.is_dir || !lineage(target).some(folder => folder.id === entry.id))
-
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
+  const isInsideMovingFolder = (id: string) => lineage(id).some(folder => movingFolders.has(folder.id))
+  const canMove = items.length > 0 && !treeLocked && target !== null && target !== sourceParent &&
+    (target === ROOT || byId.has(target)) && !isInsideMovingFolder(target)
 
   useEffect(() => {
     if (!revealCreated.current || !target || !byId.has(target)) return
     revealCreated.current = false
-    const selected = dialog.current?.querySelector<HTMLButtonElement>('.move-tree-option[aria-pressed=true]')
+    const selected = tree.current?.querySelector<HTMLButtonElement>('.move-tree-option[aria-pressed=true]')
     selected?.focus({ preventScroll: true })
     selected?.scrollIntoView({ block: 'nearest' })
   }, [byId, target])
@@ -94,7 +94,7 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
   }
 
   function renderFolder(id: string, name: string, ancestors: string[] = []) {
-    const blocked = entry.is_dir && id === entry.id
+    const blocked = movingFolders.has(id)
     const current = id === sourceParent
     const children = blocked ? [] : (byParent.get(id) ?? []).filter(child => !ancestors.includes(child.id) && child.id !== id)
     const hasChildren = children.length > 0
@@ -131,7 +131,7 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
   function beginCreate() {
     const parent = target ?? sourceParent
     if ((parent !== ROOT && !byId.has(parent)) ||
-        (entry.is_dir && lineage(parent).some(folder => folder.id === entry.id))) return
+        isInsideMovingFolder(parent)) return
     setAttempted(null)
     setLocalError('')
     setFolderName('')
@@ -181,7 +181,7 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
     setPending('move')
     setAttempted('move')
     try {
-      const result = await onMove(entry.id, target || null)
+      const result = await onMove(target || null)
       if (result) onClose()
     } finally {
       submitting.current = false
@@ -192,21 +192,14 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
   const createError = !pending && attempted === 'create' ? localError || error : ''
 
   return (
-    <dialog ref={dialog} className="move-destination-dialog" aria-labelledby={titleId}
-      onCancel={event => {
-        event.preventDefault()
+    <VaultSettingsDialog className="move-destination-dialog" title={t("移动到")} icon={<FolderInput size={17} />}
+      description={selectionId} initialFocus={cancelButton} busy={pending !== null}
+      close={() => {
         if (submitting.current) return
         if (creatingUnder !== null) cancelCreate()
         else onClose()
       }}>
-      <header className="move-destination-header">
-        <span className="move-destination-icon"><FolderInput size={20} aria-hidden="true" /></span>
-        <div className="move-destination-heading">
-          <h2 id={titleId}>{t("移动到")}</h2>
-          <p title={entry.name}>{entry.name}</p>
-        </div>
-        <Button variant="ghost" type="button" className="move-close-button" aria-label={t("关闭")} disabled={pending !== null} onClick={onClose}><X size={17} /></Button>
-      </header>
+      <p id={selectionId} className="vault-dialog-note move-destination-subtitle" title={itemLabel}>{itemLabel}</p>
       <div className="move-destination-body">
         <div className="move-destination-toolbar">
           <h3>{t("选择目标文件夹")}</h3>
@@ -215,7 +208,7 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
             <span>{t("新建文件夹")}</span>
           </Button>
         </div>
-        <ul className="move-tree" aria-label={t("{0}目录", rootLabel)}>{renderFolder(ROOT, t("{0}根目录", rootLabel))}</ul>
+        <ul ref={tree} className="move-tree" aria-label={t("{0}目录", rootLabel)}>{renderFolder(ROOT, t("{0}根目录", rootLabel))}</ul>
         <div className="move-destination-path" aria-live="polite">
           <span>{t("目标位置")}</span>
           {targetPath ? <strong title={targetPath}>{targetPath}</strong> : <small>{t("尚未选择")}</small>}
@@ -237,10 +230,10 @@ export function MoveDialog({ entries, entry, error, onClose, onMove, onCreateFol
         </form>}
         {attempted === 'move' && !pending && error && <p className="move-destination-error" role="alert">{message(error)}</p>}
       </div>
-      <footer className="move-destination-footer">
-        <Button variant="ghost" type="button" disabled={pending !== null} onClick={onClose}>{t("取消")}</Button>
-        <Button type="button" className="primary" disabled={!canMove} onClick={submit}>{pending === 'move' ? t("正在移动…") : t("移动到这里")}</Button>
+      <footer className="compact-dialog-actions move-destination-footer">
+        <Button ref={cancelButton} variant="vault" type="button" disabled={pending !== null} onClick={onClose}>{t("取消")}</Button>
+        <Button variant="vault" type="button" className="primary" disabled={!canMove} onClick={submit}>{pending === 'move' ? t("正在移动…") : t("移动到这里")}</Button>
       </footer>
-    </dialog>
+    </VaultSettingsDialog>
   )
 }

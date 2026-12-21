@@ -6,20 +6,23 @@ import { canPreview } from '../lib/preview-formats'
 import { errorMessage, vaultApi } from '../lib/vault-api'
 import type { Entry, FolderId, Preview, VaultState } from '../lib/vault-api'
 import { useVaultTransfers } from './useVaultTransfers'
+import { selectVisible } from '../lib/vault-selection'
+import type { SelectionGesture } from '../lib/vault-selection'
 
 export type PreviewState =
   | { id: string; kind: 'info' | 'loading' }
   | { id: string; kind: 'error'; content: string }
   | ({ id: string } & Preview)
 
-export type FileMenu = { entry: Entry; x: number; y: number }
+export type FileMenu = { entry: Entry; x: number; y: number; batch?: boolean }
 
 export function useVaultWorkspace(state: VaultState, onState: (value: VaultState) => void) {
   const { t, locale } = useI18n()
   const [parent, setParent] = useState<FolderId>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set())
+  const selectionAnchor = useRef<string | null>(null)
   const [preview, setPreview] = useState<PreviewState | null>(null)
-  const [search, setSearch] = useState('')
+  const [search, setSearchValue] = useState('')
   const [sort, setSort] = useState(defaultVaultSort)
   const [menu, setMenu] = useState<FileMenu | null>(null)
   const [busy, setBusy] = useState(false)
@@ -41,13 +44,16 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     }
   }, [])
 
-  const current = state.entries.find(entry => entry.id === selected)
   const visibleEntries = useMemo(() => {
     const query = search.toLocaleLowerCase(locale)
     const matching = state.entries.filter(entry => (entry.parent || null) === parent &&
       (!query || entry.name.toLocaleLowerCase(locale).includes(query)))
     return sortVaultEntries(matching, sort, locale)
   }, [state.entries, parent, search, sort, locale])
+
+  const selectedEntries = useMemo(() => visibleEntries.filter(entry => selection.has(entry.id)), [visibleEntries, selection])
+  const current = selectedEntries.length === 1 ? selectedEntries[0] : undefined
+  const selected = current?.id ?? null
 
   function sortBy(field: VaultSortField) {
     setSort(previous => nextVaultSort(previous, field))
@@ -71,28 +77,57 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     setPreview(null)
   }
 
+  function clearSelection() {
+    closePreview()
+    selectionAnchor.current = null
+    setSelection(new Set())
+  }
+
+  function setSearch(value: string) {
+    if (value !== search) clearSelection()
+    setSearchValue(value)
+  }
+
+  function anchorRow(entry: Entry) { selectionAnchor.current = entry.id }
+
   function select(entry: Entry) {
     if (entry.id !== selected) closePreview()
-    setSelected(entry.id)
+    anchorRow(entry)
+    setSelection(new Set([entry.id]))
+  }
+
+  function selectRow(entry: Entry, gesture: SelectionGesture) {
+    closePreview()
+    const anchor = selectionAnchor.current
+    const ids = visibleEntries.map(item => item.id)
+    if (gesture === 'toggle' || !anchor || !ids.includes(anchor)) anchorRow(entry)
+    setSelection(previous => selectVisible(ids, previous, anchor, entry.id, gesture))
+  }
+
+  function selectAll() {
+    closePreview()
+    selectionAnchor.current = visibleEntries[0]?.id ?? null
+    setSelection(new Set(visibleEntries.map(entry => entry.id)))
   }
 
   function navigateFolder(id: FolderId) {
-    closePreview()
-    setSelected(null)
-    setSearch('')
+    clearSelection()
+    setSearchValue('')
     setParent(id)
   }
 
   function showInfo(entry: Entry) {
     previewRequest.current++
-    setSelected(entry.id)
+    anchorRow(entry)
+    setSelection(new Set([entry.id]))
     setPreview({ id: entry.id, kind: 'info' })
   }
 
   async function openPreview(entry: Entry) {
     if (!canPreview(entry)) { showInfo(entry); return }
     const request = ++previewRequest.current
-    setSelected(entry.id)
+    anchorRow(entry)
+    setSelection(new Set([entry.id]))
     setPreview({ id: entry.id, kind: 'loading' })
     try {
       const result = await vaultApi.preview(entry.id)
@@ -125,7 +160,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     if (!await run(() => vaultApi.setEntryPrivate(entry.id, !state.private_view, state.repository, expectedIds), !entry.is_dir)) return false
     if (alive.current) {
       previewRequest.current++
-      setSelected(currentId => currentId === entry.id ? null : currentId)
+      setSelection(previous => new Set([...previous].filter(id => id !== entry.id)))
       setPreview(currentPreview => currentPreview?.id === entry.id ? null : currentPreview)
     }
     return true
@@ -137,21 +172,28 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     return Boolean(next)
   }
 
-  async function remove(entry: Entry, expectedIds: string[]) {
-    setError('')
-    const next = await vaultApi.delete(entry.id, state.repository, expectedIds)
-    if (!alive.current) return
-    onState(next)
-    previewRequest.current++
-    setSelected(currentId => currentId && expectedIds.includes(currentId) ? null : currentId)
-    setPreview(currentPreview => currentPreview && expectedIds.includes(currentPreview.id) ? null : currentPreview)
+  async function moveMany(entries: Entry[], target: FolderId, source: FolderId) {
+    const ids = entries.map(entry => entry.id)
+    const next = await run(() => vaultApi.moveMany(ids, target, state.repository, state.private_view, source))
+    if (next && alive.current) clearSelection()
+    return next
+  }
+
+  async function removeMany(entries: Entry[], expectedIds: string[], source: FolderId) {
+    const ids = entries.map(entry => entry.id)
+    const next = await run(
+      () => vaultApi.deleteMany(ids, expectedIds, state.repository, state.private_view, source), false,
+    )
+    if (!next) throw new Error(t("已有操作正在进行，请稍后重试。"))
+    if (alive.current) clearSelection()
   }
 
   const transfers = useVaultTransfers({ state, parent, current, alive, pending, setBusy, setError, onState, run })
 
   return {
-    parent, selected, current, visibleEntries, breadcrumbs, preview, search, setSearch, sort, sortBy, resetSort, menu, setMenu,
-    rename, remove, changeEntryPrivacy, select, navigateFolder, showInfo, openPreview, closePreview, run, busy, error,
+    parent, current, selectedEntries, visibleEntries, breadcrumbs, preview, search, setSearch, sort, sortBy, resetSort, menu, setMenu,
+    rename, moveMany, removeMany, changeEntryPrivacy, anchorRow, select, selectRow, selectAll, clearSelection,
+    navigateFolder, showInfo, openPreview, closePreview, run, busy, error,
     ...transfers,
   }
 }

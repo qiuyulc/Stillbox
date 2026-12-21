@@ -1,6 +1,28 @@
 // The Chinese source text is the fallback. Runtime fields use numbered placeholders.
 const entries = `
+完成|Done
+批量处理|Batch actions
+全选当前列表|Select all visible items
+选择：{0}|Select: {0}
+批量文件操作|Batch file actions
+已选 {0} 项|{0} selected
+已选中：{0}|Selected: {0}
+取消选择|Clear selection
+批量移动…|Move selected…
+批量删除…|Delete selected…
+确认批量删除|Confirm batch deletion
+其中的文件夹还包含 {0} 项内容，也会一并删除。|This also deletes {0} items inside the selected folders.
+删除后不会移到废纸篓，也无法在应用内撤销。|Deleted items will not go to the Trash. This cannot be undone in Stillbox.
+已有操作正在进行，请稍后重试。|Another operation is in progress. Try again shortly.
+目录视图或仓库已切换，请重新选择项目|The vault or directory view changed. Select the items again.
+文件夹已变更，请重新选择项目|The folder changed. Select the items again.
+请选择有效且不重复的项目|Select valid items without duplicates.
+所选项目已变更或不在当前文件夹，请重新选择|The selected items changed or are no longer in this folder. Select them again.
+请选择其他目标文件夹|Choose a different destination folder.
+未能确认移动结果，请重新查看文件列表|Could not confirm the move. Check the file list again.
+要删除的内容已变化，请取消后重新确认|The items to delete changed. Cancel and review the selection.
 关于|About
+开发者：{0}|Developer: {0}
 版本 {0}|Version {0}
 版本不可用|Version unavailable
 查看发布记录|View Release History
@@ -474,6 +496,8 @@ export const english = new Map(entries.trim().split('\n').map(line => {
 }))
 
 export const backendPatterns: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^已移动 (\d+) 项$/, 'Items moved: {0}'],
+  [/^目标文件夹已有同名项目：([\s\S]+)$/, 'An item named “{0}” already exists in the destination. No items were moved.'],
   [/^已删除 (\d+) 项$/, 'Items deleted: {0}'],
   [/^已锁入 (\d+) 项，(\d+) 项原件已移到废纸篓$/, 'Imported: {0}. Originals moved to Trash: {1}.'],
   [/^已锁入 (\d+) 项，原件仍保留在原位置$/, 'Imported: {0}. The originals are still in place.'],

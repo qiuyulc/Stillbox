@@ -1,4 +1,4 @@
-import { FilePlus2, FolderInput, FolderPlus, LockKeyhole, Search } from 'lucide-react'
+import { FilePlus2, FolderInput, FolderPlus, ListChecks, LockKeyhole, Search } from 'lucide-react'
 import type { RefObject } from 'react'
 import { useI18n } from '../../lib/i18n'
 import { describeShortcut } from '../../lib/vault-shortcuts'
@@ -7,7 +7,7 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 
 export function VaultToolbar({ privateView, busy, search, setSearch, searchInput, shortcuts,
-  importFiles, importFolder, newFolder, move }: {
+  importFiles, importFolder, newFolder, batchMode, toggleBatch, batchDisabled }: {
   privateView: boolean
   busy: boolean
   search: string
@@ -17,7 +17,9 @@ export function VaultToolbar({ privateView, busy, search, setSearch, searchInput
   importFiles: () => void
   importFolder: () => void
   newFolder: () => void
-  move?: () => void
+  batchMode: boolean
+  toggleBatch: () => void
+  batchDisabled: boolean
 }) {
   const { t } = useI18n()
   const searchShortcut = describeShortcut(shortcuts.search)
@@ -37,9 +39,10 @@ export function VaultToolbar({ privateView, busy, search, setSearch, searchInput
         aria-keyshortcuts={folderShortcut.aria} title={t("新建文件夹（{0}）", folderShortcut.label)}>
         <FolderPlus size={15} aria-hidden="true" /><span>{t("新建文件夹")}</span>
       </Button>
-      {move && <Button variant="vault" className="desktop-tool" disabled={busy} onClick={move} title={t("移动到…")}>
-        <FolderInput size={15} aria-hidden="true" /><span>{t("移动到…")}</span>
-      </Button>}
+      <Button variant="vault" className="desktop-tool vault-batch-toggle" disabled={batchDisabled}
+        aria-pressed={batchMode} title={t("批量处理")} onClick={toggleBatch}>
+        <ListChecks size={15} aria-hidden="true" /><span>{t("批量处理")}</span>
+      </Button>
     </div>
     <div className="desktop-spacer" aria-hidden="true" />
     <label className="desktop-search">

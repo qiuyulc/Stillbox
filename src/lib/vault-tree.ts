@@ -1,7 +1,10 @@
 import type { Entry } from './vault-api'
 
 export function subtreeIds(entries: Entry[], entry: Entry) {
-  if (!entry.is_dir) return [entry.id]
+  return subtreeIdsFor(entries, [entry])
+}
+
+export function subtreeIdsFor(entries: Entry[], roots: Entry[]) {
   const children = new Map<string, string[]>()
   for (const item of entries) {
     if (item.parent) {
@@ -11,7 +14,7 @@ export function subtreeIds(entries: Entry[], entry: Entry) {
     }
   }
   const result = new Set<string>()
-  const pending = [entry.id]
+  const pending = roots.map(entry => entry.id)
   while (pending.length) {
     const id = pending.pop()!
     if (result.has(id)) continue

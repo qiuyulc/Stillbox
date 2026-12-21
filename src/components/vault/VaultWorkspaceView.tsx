@@ -1,5 +1,6 @@
 import { LockKeyhole } from 'lucide-react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
+import { useState } from 'react'
 import type { RefObject } from 'react'
 import type { useVaultWorkspace } from '../../hooks/useVaultWorkspace'
 import { useI18n } from '../../lib/i18n'
@@ -16,8 +17,8 @@ type WorkspaceViewProps = {
   bindings: ShortcutBindings
   blocked: boolean
   openNewFolder: () => void
-  onMove: (entry: Entry) => void
-  askDelete: (entry: Entry) => void
+  onMove: (entries: Entry[]) => void
+  askDelete: (entries: Entry[]) => void
   changePrivacy: (entry: Entry) => void
 }
 
@@ -25,9 +26,26 @@ export function VaultWorkspaceView({
   state, files, searchInput, bindings, blocked, openNewFolder, onMove, askDelete, changePrivacy,
 }: WorkspaceViewProps) {
   const { t, message } = useI18n()
+  const [batchMode, setBatchMode] = useState(false)
   const entry = files.current
-  const preview = entry && files.preview?.id === entry.id ? files.preview : null
+  const preview = !batchMode && entry && files.preview?.id === entry.id ? files.preview : null
   const error = files.error || state.error
+
+  function finishBatch() {
+    files.clearSelection()
+    setBatchMode(false)
+  }
+
+  function toggleBatch() {
+    if (blocked) return
+    if (batchMode) {
+      finishBatch()
+      return
+    }
+    if (files.selectedEntries.length < 2) files.clearSelection()
+    else files.closePreview()
+    setBatchMode(true)
+  }
 
   function closePreview() {
     files.closePreview()
@@ -38,12 +56,17 @@ export function VaultWorkspaceView({
       <VaultToolbar privateView={state.private_view} busy={files.busy}
         search={files.search} setSearch={files.setSearch} searchInput={searchInput} shortcuts={bindings}
         importFiles={() => files.pickImport('files')} importFolder={() => files.pickImport('folder')}
-        newFolder={openNewFolder} move={entry ? () => onMove(entry) : undefined} />
+        batchMode={batchMode} toggleBatch={toggleBatch} batchDisabled={blocked || (!batchMode && !files.visibleEntries.length)}
+        newFolder={openNewFolder} />
       {error && <div className="error" role="alert">{message(error)}</div>}
       <Group orientation="horizontal" className="grid desktop-workspace">
         <Panel id="files" defaultSize={preview ? '54%' : '100%'} minSize="300px">
-          <VaultFileList entries={files.visibleEntries} selected={files.selected} breadcrumbs={files.breadcrumbs}
-            sort={files.sort} sortBy={files.sortBy} resetSort={files.resetSort} search={files.search} setSearch={files.setSearch} select={files.select} showInfo={files.showInfo} navigate={files.navigateFolder}
+          <VaultFileList entries={files.visibleEntries} selectedEntries={files.selectedEntries} breadcrumbs={files.breadcrumbs}
+            sort={files.sort} sortBy={files.sortBy} resetSort={files.resetSort} search={files.search} setSearch={files.setSearch}
+            select={files.select} anchorRow={files.anchorRow} selectRow={files.selectRow} selectAll={files.selectAll}
+            clearSelection={files.clearSelection} batchMode={batchMode} finishBatch={finishBatch}
+            showInfo={files.showInfo} navigate={files.navigateFolder}
+            moveSelection={() => onMove(files.selectedEntries)} deleteSelection={() => askDelete(files.selectedEntries)}
             openPreview={files.openPreview} openMenu={files.setMenu} importFiles={() => files.pickImport('files')}
             dropFiles={files.dropImport} allowDrop={!blocked} busy={files.busy} />
         </Panel>
@@ -51,7 +74,7 @@ export function VaultWorkspaceView({
         {preview && entry && <Panel id="preview" defaultSize="46%" minSize="300px">
           <VaultPreviewPane entry={entry} preview={preview} close={closePreview}
             openInfo={() => files.showInfo(entry)} openPreview={() => files.openPreview(entry)}
-            openFolder={() => files.navigateFolder(entry.id)} restore={() => files.exportEntry(entry)} remove={() => askDelete(entry)}
+            openFolder={() => files.navigateFolder(entry.id)} restore={() => files.exportEntry(entry)} remove={() => askDelete([entry])}
             privateView={state.private_view} busy={files.busy} changePrivacy={() => changePrivacy(entry)} />
         </Panel>}
       </Group>

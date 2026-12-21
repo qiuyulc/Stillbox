@@ -1,9 +1,10 @@
 import { useI18n } from '../../lib/i18n'
-import { FolderLock, X } from 'lucide-react'
+import { FolderLock } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
+import { VaultSettingsDialog } from './VaultSettingsDialog'
 import { errorMessage } from '../../lib/vault-api'
 
 export function PrivateDirectoryDialog({ close, enterPrivate }: {
@@ -11,8 +12,8 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
   enterPrivate: (password: string) => Promise<boolean>
 }) {
   const { t, message } = useI18n()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const title = useId()
+  const passwordInput = useRef<HTMLInputElement>(null)
+  const noteId = useId()
   const errorId = useId()
   const inputId = useId()
   const pending = useRef(false)
@@ -20,14 +21,8 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
-
-  useEffect(() => {
-    if (!busy) dialog.current?.querySelector<HTMLInputElement>('input[type=password]')?.focus()
-  }, [busy])
+    if (!busy && error) passwordInput.current?.focus()
+  }, [busy, error])
 
   async function enter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -50,30 +45,22 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
     }
   }
 
-  return <dialog ref={dialog} className="recovery-key-dialog vault-settings-dialog" aria-labelledby={title}
-    onCancel={event => {
-      event.preventDefault()
-      if (!pending.current) close()
-    }}>
-    <header className="recovery-key-header">
-      <FolderLock size={18} aria-hidden="true" />
-      <h2 id={title}>{t("进入私密目录")}</h2>
-      <Button variant="vault" className="settings-close" aria-label={t("关闭私密目录验证")} onClick={close} disabled={busy}>
-        <X size={17} aria-hidden="true" />
-      </Button>
-    </header>
+  return <VaultSettingsDialog title={t("进入私密目录")} icon={<FolderLock size={17} />}
+    description={noteId} initialFocus={passwordInput} busy={busy}
+    close={() => { if (!pending.current) close() }}>
+    <p id={noteId} className="vault-dialog-note">{t("请重新输入当前仓库的登录密码。")}</p>
     <form onSubmit={enter}>
-      <div className="recovery-key-body private-password-body">
-        <p>{t("请重新输入当前仓库的登录密码。")}</p>
-        <label htmlFor={inputId}>{t("登录密码")}</label>
-        <Input id={inputId} name="password" type="password" autoComplete="off" placeholder={t("输入登录密码")}
-          disabled={busy} required aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} />
-        {error && <p id={errorId} className="error" role="alert">{message(error)}</p>}
+      <div className="vault-dialog-fields">
+        <label htmlFor={inputId}>{t("登录密码")}
+          <Input ref={passwordInput} id={inputId} name="password" type="password" autoComplete="off" placeholder={t("输入登录密码")}
+            disabled={busy} required aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} />
+        </label>
       </div>
-      <footer className="recovery-key-footer">
-        <Button variant="vault" disabled={busy} onClick={close}>{t("返回")}</Button>
+      {error && <p id={errorId} className="compact-dialog-error" role="alert">{message(error)}</p>}
+      <footer className="compact-dialog-actions">
+        <Button variant="vault" disabled={busy} onClick={close}>{t("取消")}</Button>
         <Button variant="vault" type="submit" className="primary" disabled={busy}>{busy ? t("正在验证…") : t("进入私密目录")}</Button>
       </footer>
     </form>
-  </dialog>
+  </VaultSettingsDialog>
 }

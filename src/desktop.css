@@ -66,6 +66,38 @@
 }
 .vault-list-pathbar .vault-reset-sort:hover{background:transparent;color:var(--ink)}
 .vault-reset-sort svg{flex:none;color:var(--icon-muted)}
+.vault-batch-bar{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:3px 14px;
+  border-bottom:1px solid var(--desktop-divider);background:var(--desktop-chrome);font-size:12px}
+.vault-batch-bar>span{white-space:nowrap;color:var(--muted)}
+.vault-batch-actions{display:flex;flex:none;align-items:center;gap:4px}
+.vault-batch-actions button{display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  flex:none;height:26px;min-height:26px;padding:0 7px;border:1px solid transparent;
+  background:transparent;color:var(--ink);font-size:12px;line-height:1;white-space:nowrap}
+.vault-batch-actions button svg{flex:none}
+.vault-batch-actions button:not(:disabled):hover{background:var(--desktop-active);color:var(--ink)}
+.vault-batch-actions button.vault-batch-remove{color:var(--danger-ink)}
+.vault-batch-actions button.vault-batch-remove:not(:disabled):hover{background:var(--danger-surface);color:var(--danger-ink)}
+.vault-batch-actions button.vault-batch-finish{margin-inline-start:3px;border-color:var(--desktop-divider)}
+.vault-batch-actions button.vault-clear-selection{padding-inline:4px}
+.vault-batch-toggle[aria-pressed=true]{background:var(--desktop-active);color:var(--ink)}
+.vault-batch-name-heading{display:flex;align-items:center;gap:8px;min-width:0}
+.desktop-file-columns .vault-batch-name-heading .file-sort-column:first-child{margin-inline-start:0}
+.desktop-file-columns .vault-batch-name-heading .file-sort-column{margin-inline-start:24px}
+.vault-batch-check{position:relative;display:inline-grid;place-items:center;flex:none;width:14px;height:18px;cursor:pointer}
+.vault-batch-checkbox{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.vault-batch-check-mark{display:grid;place-items:center;width:13px;height:13px;pointer-events:none;
+  border:1px solid var(--icon-muted);border-radius:3px;background:transparent;color:var(--blue-ink)}
+.vault-batch-checkbox:checked+.vault-batch-check-mark,.vault-batch-checkbox:indeterminate+.vault-batch-check-mark{
+  background:var(--blue-wash);border-color:var(--blue-border-strong)}
+.vault-batch-check:hover .vault-batch-check-mark{border-color:var(--accent)}
+.vault-batch-checkbox:focus-visible+.vault-batch-check-mark{outline:1px solid var(--accent);outline-offset:2px}
+.vault-batch-checkbox:disabled+.vault-batch-check-mark{opacity:.45}
+.desktop-main .list .row:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
+@container (max-width:360px){
+  .vault-batch-bar{gap:5px;padding-inline:8px}
+  .vault-batch-actions{gap:2px}
+  .vault-batch-actions button{padding-inline:4px;font-size:11px}
+}
 .desktop-main .breadcrumb-current{font-size:12px}
 .desktop-main .files{container-type:inline-size;--desktop-columns:minmax(0,1fr) 60px 82px 56px}
 .desktop-file-columns,.desktop-main .list .row{
@@ -206,6 +238,8 @@
   display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--soft)
 }
 .settings-about-version span{color:var(--muted);font-variant-numeric:tabular-nums}
+.settings-about-version .settings-about-author{margin-inline-start:4px;padding-inline-start:9px;
+  border-inline-start:1px solid var(--desktop-divider);white-space:nowrap}
 
 /* The sign-in dialog keeps its centered layout and quieter desktop proportions. */
 .onboard-login-frame>.onboard-login-content{width:min(442px,calc(100% - 44px))}

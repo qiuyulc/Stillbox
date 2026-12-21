@@ -1,0 +1,62 @@
+.compact-dialog.vault-settings-compact .compact-dialog-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+.compact-dialog.vault-settings-compact .compact-dialog-heading h2 { margin: 0 }
+.vault-settings-compact .compact-dialog-icon {
+  display: inline-grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--blue-ink);
+  background: var(--blue-wash);
+}
+.vault-settings-compact .vault-dialog-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.vault-settings-compact .vault-dialog-fields {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.vault-settings-compact .vault-dialog-fields label {
+  display: grid;
+  gap: 4px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.vault-settings-compact .vault-dialog-fields .vault-form-control {
+  width: 100%;
+  min-height: 31px;
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.vault-settings-compact .vault-dialog-warning {
+  display: flex;
+  align-items: start;
+  gap: 7px;
+  padding: 7px 8px;
+  margin-bottom: 8px;
+  border: 1px solid var(--danger-border);
+  border-radius: 5px;
+  color: var(--danger-ink);
+  background: var(--danger-surface);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.vault-settings-compact .vault-dialog-warning svg { flex: none }
+.vault-settings-compact .recovery-words { font-size: 12px; margin-block: 10px }
+.vault-settings-compact .recovery-words li { padding: 5px 6px }
+.vault-settings-compact .transfer-progress { margin-block: 0 3px }
+@media (max-width: 330px) {
+  .vault-settings-compact .recovery-words { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}

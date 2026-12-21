@@ -1,26 +1,21 @@
 import { useI18n } from '../lib/i18n'
-import { KeyRound, TriangleAlert } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { RefreshCw, TriangleAlert } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
 import { Button } from './ui/button'
+import { VaultSettingsDialog } from './vault/VaultSettingsDialog'
 
 export function RecoveryKeyDialog({ onClose, onRegenerate }: {
   onClose: () => void
   onRegenerate: () => Promise<string>
 }) {
   const { t, message } = useI18n()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
+  const cancel = useRef<HTMLButtonElement>(null)
+  const noteId = useId()
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
   const [words, setWords] = useState<string[]>([])
   const [error, setError] = useState('')
   const complete = words.length === 12
-
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
 
   async function regenerate() {
     if (pending.current || complete) return
@@ -44,42 +39,36 @@ export function RecoveryKeyDialog({ onClose, onRegenerate }: {
   }
 
   return (
-    <dialog className="recovery-key-dialog" ref={dialog} aria-labelledby={titleId}
-      onCancel={event => {
-        event.preventDefault()
-        if (!pending.current && !complete) onClose()
-      }}>
-      <header className="recovery-key-header">
-        <KeyRound size={19} aria-hidden="true" />
-        <h2 id={titleId}>{complete ? t("备份新的恢复助记词") : t("重置恢复助记词")}</h2>
-      </header>
-      <div className="recovery-key-body">
+    <VaultSettingsDialog title={complete ? t("备份新的恢复助记词") : t("重置恢复助记词")}
+      icon={<RefreshCw size={17} />} description={noteId} initialFocus={cancel} busy={busy} alert
+      close={() => { if (!pending.current && !complete) onClose() }}>
+      <div>
         {complete ? (
           <>
-            <p>{t("按顺序抄下这 12 个单词，妥善保管。关闭后，不会再次显示这组助记词。")}</p>
+            <p id={noteId} className="vault-dialog-note" role="status">{t("按顺序抄下这 12 个单词，妥善保管。关闭后，不会再次显示这组助记词。")}</p>
             <ol className="recovery-words" aria-label={t("新的 12 个恢复助记词")}>
               {words.map((word, index) => <li key={index}><span aria-hidden="true">{index + 1}.</span><code>{word}</code></li>)}
             </ol>
-            <p className="recovery-key-note">{t("旧助记词已失效。登录密码没有变化。")}</p>
+            <p className="vault-dialog-note">{t("旧助记词已失效。登录密码没有变化。")}</p>
           </>
         ) : (
           <>
-            <div className="recovery-key-warning"><TriangleAlert size={18} aria-hidden="true" /><strong>{t("重置成功后，旧助记词将立即作废。")}</strong></div>
-            <p>{t("新助记词只显示一次，请准备好抄写。重置不会更改登录密码，也不会重新加密文件。")}</p>
-            {error && <p className="recovery-key-error" role="alert">{message(error)}</p>}
+            <div className="vault-dialog-warning"><TriangleAlert size={15} aria-hidden="true" /><strong>{t("重置成功后，旧助记词将立即作废。")}</strong></div>
+            <p id={noteId} className="vault-dialog-note">{t("新助记词只显示一次，请准备好抄写。重置不会更改登录密码，也不会重新加密文件。")}</p>
+            {error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
           </>
         )}
       </div>
-      <footer className="recovery-key-footer">
+      <footer className="compact-dialog-actions">
         {complete ? (
           <Button variant="vault" className="primary" onClick={() => { setWords([]); onClose() }}>{t("我已备份")}</Button>
         ) : (
           <>
-            <Button variant="vault" disabled={busy} onClick={onClose}>{t("取消")}</Button>
+            <Button ref={cancel} variant="vault" disabled={busy} onClick={onClose}>{t("取消")}</Button>
             <Button variant="vault" className="danger" disabled={busy} onClick={regenerate}>{busy ? t("正在生成…") : t("确认重置")}</Button>
           </>
         )}
       </footer>
-    </dialog>
+    </VaultSettingsDialog>
   )
 }

@@ -107,24 +107,40 @@ impl Drop for FileDialogGuard<'_> {
     }
 }
 
-pub fn observe(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else { return };
-    let shared = app.state::<Arc<Mutex<Backend>>>().inner().clone();
-    let handle = app.clone();
+pub(crate) fn bind_window(window: &tauri::WebviewWindow) {
+    let handle = window.app_handle().clone();
     let focus = handle.state::<FocusLock>();
     if let Ok(focused) = window.is_focused() {
         focus.timing.lock().unwrap().focus(focused, Instant::now());
+        focus.changed.notify_one();
     }
-    let events = handle.clone();
     window.on_window_event(move |event| {
-        let focus = events.state::<FocusLock>();
+        let focus = handle.state::<FocusLock>();
+        let mut timing = focus.timing.lock().unwrap();
         match event {
-            WindowEvent::Focused(focused) => focus.timing.lock().unwrap().focus(*focused, Instant::now()),
-            WindowEvent::Destroyed => focus.timing.lock().unwrap().stopped = true,
+            WindowEvent::Focused(focused) => timing.focus(*focused, Instant::now()),
+            WindowEvent::Destroyed => {
+                timing.blurred_since = None;
+                timing.overdue = false;
+            }
             _ => return,
         }
         focus.changed.notify_one();
     });
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn stop(app: &AppHandle) {
+    let focus = app.state::<FocusLock>();
+    focus.timing.lock().unwrap().stopped = true;
+    focus.changed.notify_one();
+}
+
+pub fn observe(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    bind_window(&window);
+    let shared = app.state::<Arc<Mutex<Backend>>>().inner().clone();
+    let handle = app.clone();
 
     std::thread::spawn(move || {
         let focus = handle.state::<FocusLock>();

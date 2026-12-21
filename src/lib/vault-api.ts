@@ -75,6 +75,10 @@ export const vaultApi = {
   pickExportFile: (name: string) => invoke<string | null>('pick_export_file', { name, locale: fileDialogLocale }),
   delete: (id: string, expectedRepository: string, expectedIds: string[]) =>
     invoke<VaultState>('delete_entry', { id, expectedRepository, expectedIds }),
+  deleteMany: (ids: string[], expectedIds: string[], expectedRepository: string, expectedPrivateView: boolean, expectedSourceParent: FolderId) =>
+    invoke<VaultState>('delete_entries', { ids, expectedIds, expectedRepository, expectedPrivateView, expectedSourceParent }),
+  moveMany: (ids: string[], targetParent: FolderId, expectedRepository: string, expectedPrivateView: boolean, expectedSourceParent: FolderId) =>
+    invoke<VaultState>('move_entries', { ids, targetParent, expectedRepository, expectedPrivateView, expectedSourceParent }),
   createFolder: (name: string, parent: FolderId) => invoke<VaultState>('create_folder', { name, parent }),
   rename: (entry: Entry, name: string, expectedRepository: string, expectedPrivateView: boolean) =>
     invoke<VaultState>('rename_entry', { id: entry.id, name, expectedName: entry.name, expectedRepository, expectedPrivateView }),

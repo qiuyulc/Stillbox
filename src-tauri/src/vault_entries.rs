@@ -291,6 +291,142 @@ pub(crate) fn move_entry(
 }
 
 #[tauri::command]
+pub(crate) async fn move_entries(
+    ids: Vec<String>,
+    target_parent: Option<String>,
+    expected_repository: PathBuf,
+    expected_private_view: bool,
+    expected_source_parent: Option<String>,
+    state: State<'_, Arc<Mutex<Backend>>>,
+) -> Result<UiState, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        check_batch_context(&app, &expected_repository, expected_private_view)?;
+        move_selected_entries(&mut app, &ids, expected_source_parent, target_parent, save_index)
+    })
+    .await
+    .map_err(|_| "未能确认移动结果，请重新查看文件列表".to_string())?
+}
+
+fn check_batch_context(app: &Backend, repository: &Path, private_view: bool) -> Result<(), String> {
+    if app.repository != repository || app.private_view != private_view {
+        return Err("目录视图或仓库已切换，请重新选择项目".into());
+    }
+    Ok(())
+}
+
+fn batch_directory(
+    app: &Backend,
+    index: &VaultIndex,
+    directory: Option<String>,
+) -> Result<Option<String>, String> {
+    let resolved = app.resolve_directory(directory)?;
+    if let Some(ref id) = resolved {
+        if id != PRIVATE_PARENT && !index.entries.iter().any(|entry| {
+            entry.id == *id && entry.is_dir
+                && belongs_to_private(index, entry) == Some(app.private_view)
+        }) {
+            return Err("文件夹已变更，请重新选择项目".into());
+        }
+    }
+    Ok(resolved)
+}
+
+fn selected_roots<'a>(
+    index: &'a VaultIndex,
+    ids: &[String],
+    source_parent: &Option<String>,
+    private_view: bool,
+) -> Result<Vec<&'a VaultEntry>, String> {
+    let requested: HashSet<_> = ids.iter().map(String::as_str).collect();
+    if requested.is_empty() || requested.len() != ids.len() || requested.contains(PRIVATE_PARENT) {
+        return Err("请选择有效且不重复的项目".into());
+    }
+    let mut roots = Vec::with_capacity(requested.len());
+    let mut found = HashSet::with_capacity(requested.len());
+    for entry in &index.entries {
+        if requested.contains(entry.id.as_str()) {
+            if entry.parent != *source_parent
+                || belongs_to_private(index, entry) != Some(private_view)
+                || !found.insert(entry.id.as_str())
+            {
+                return Err("所选项目已变更或不在当前文件夹，请重新选择".into());
+            }
+            roots.push(entry);
+        }
+    }
+    if roots.len() != requested.len() {
+        return Err("所选项目已变更或不在当前文件夹，请重新选择".into());
+    }
+    Ok(roots)
+}
+
+fn selected_subtrees(index: &VaultIndex, roots: &[&VaultEntry]) -> HashSet<String> {
+    let mut children = std::collections::HashMap::<&str, Vec<&str>>::new();
+    for entry in &index.entries {
+        if let Some(parent) = entry.parent.as_deref() {
+            children.entry(parent).or_default().push(&entry.id);
+        }
+    }
+    let mut affected = HashSet::new();
+    let mut pending: Vec<&str> = roots.iter().map(|entry| entry.id.as_str()).collect();
+    while let Some(id) = pending.pop() {
+        if affected.insert(id.to_owned()) {
+            if let Some(branch) = children.get(id) {
+                pending.extend(branch);
+            }
+        }
+    }
+    affected
+}
+
+fn move_selected_entries(
+    app: &mut Backend,
+    ids: &[String],
+    source_parent: Option<String>,
+    target_parent: Option<String>,
+    commit: impl FnOnce(&Path, &VaultIndex, &[u8; 32]) -> Result<(), String>,
+) -> Result<UiState, String> {
+    let key = app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?;
+    let _guard = lock_metadata(&app.repository)?;
+    let mut index = load_index(&app.repository, key)?;
+    let source_parent = batch_directory(app, &index, source_parent)?;
+    let target_parent = batch_directory(app, &index, target_parent)?;
+    let roots = selected_roots(&index, ids, &source_parent, app.private_view)?;
+    if target_parent == source_parent {
+        return Err("请选择其他目标文件夹".into());
+    }
+
+    let affected = selected_subtrees(&index, &roots);
+    if target_parent.as_ref().is_some_and(|id| affected.contains(id)) {
+        return Err("不能移动到自身或其子文件夹".into());
+    }
+    let mut occupied: HashSet<_> = index.entries.iter()
+        .filter(|entry| entry.parent == target_parent)
+        .map(|entry| entry.name.as_str())
+        .collect();
+    for entry in roots {
+        if !occupied.insert(&entry.name) {
+            return Err(format!("目标文件夹已有同名项目：{}", entry.name));
+        }
+    }
+
+    let requested: HashSet<_> = ids.iter().map(String::as_str).collect();
+    for entry in &mut index.entries {
+        if requested.contains(entry.id.as_str()) {
+            entry.parent = target_parent.clone();
+        }
+    }
+    commit(&app.repository, &index, key)?;
+    app.index = Some(index);
+    revoke_entry_previews(app, &affected);
+    app.clear_messages();
+    app.status = format!("已移动 {} 项", ids.len());
+    Ok(app.snapshot())
+}
+
+#[tauri::command]
 pub(crate) async fn set_entry_private(
     id: String,
     private: bool,
@@ -450,6 +586,52 @@ pub(crate) async fn delete_entry(
     .map_err(|_| "未能确认删除结果，请重新查看文件列表".to_string())?
 }
 
+#[tauri::command]
+pub(crate) async fn delete_entries(
+    ids: Vec<String>,
+    expected_ids: Vec<String>,
+    expected_repository: PathBuf,
+    expected_private_view: bool,
+    expected_source_parent: Option<String>,
+    state: State<'_, Arc<Mutex<Backend>>>,
+) -> Result<UiState, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        check_batch_context(&app, &expected_repository, expected_private_view)?;
+        delete_selected_entries(&mut app, &ids, &expected_ids, expected_source_parent, save_index)
+    })
+    .await
+    .map_err(|_| "未能确认删除结果，请重新查看文件列表".to_string())?
+}
+
+fn delete_selected_entries(
+    app: &mut Backend,
+    ids: &[String],
+    expected_ids: &[String],
+    source_parent: Option<String>,
+    commit: impl FnOnce(&Path, &VaultIndex, &[u8; 32]) -> Result<(), String>,
+) -> Result<UiState, String> {
+    let key = app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?;
+    let _guard = lock_metadata(&app.repository)?;
+    let index = load_index(&app.repository, key)?;
+    let source_parent = batch_directory(app, &index, source_parent)?;
+    let roots = selected_roots(&index, ids, &source_parent, app.private_view)?;
+    let affected = selected_subtrees(&index, &roots);
+    if affected.len() != expected_ids.len()
+        || expected_ids.iter().collect::<HashSet<_>>().len() != expected_ids.len()
+        || !expected_ids.iter().all(|id| affected.contains(id))
+    {
+        return Err("要删除的内容已变化，请取消后重新确认".into());
+    }
+    commit_confirmed_deletion(app, index, affected, commit)
+}
+
+fn revoke_entry_previews(app: &mut Backend, ids: &HashSet<String>) {
+    app.http_tokens.retain(|_, entry_id| !ids.contains(entry_id));
+    app.video_chunks.retain(|entry_id, _| !ids.contains(entry_id));
+}
+
 fn delete_confirmed_entry(
     app: &mut Backend,
     id: &str,
@@ -461,7 +643,7 @@ fn delete_confirmed_entry(
         .as_ref()
         .ok_or_else(|| "请先解锁保险箱".to_string())?;
     let _guard = lock_metadata(&app.repository)?;
-    let mut index = load_index(&app.repository, key)?;
+    let index = load_index(&app.repository, key)?;
     let entry = index
         .entries
         .iter()
@@ -482,6 +664,16 @@ fn delete_confirmed_entry(
         return Err("要删除的内容已变化。请取消，重新解锁后再确认".into());
     }
 
+    commit_confirmed_deletion(app, index, ids, commit)
+}
+
+fn commit_confirmed_deletion(
+    app: &mut Backend,
+    mut index: VaultIndex,
+    ids: HashSet<String>,
+    commit: impl FnOnce(&Path, &VaultIndex, &[u8; 32]) -> Result<(), String>,
+) -> Result<UiState, String> {
+    let key = app.key.as_ref().ok_or_else(|| "请先解锁保险箱".to_string())?;
     let mut retired = HashSet::new();
     index.entries.retain(|entry| {
         if ids.contains(&entry.id) {
@@ -501,10 +693,7 @@ fn delete_confirmed_entry(
     // Do not touch the encrypted payload until the updated index is committed.
     commit(&app.repository, &index, key)?;
     app.index = Some(index);
-    app.http_tokens
-        .retain(|_, entry_id| !ids.contains(entry_id));
-    app.video_chunks
-        .retain(|entry_id, _| !ids.contains(entry_id));
+    revoke_entry_previews(app, &ids);
 
     let data = app.repository.join("data");
     let data_ok = fs::symlink_metadata(&data).is_ok_and(|meta| meta.is_dir() && !is_alias(&meta));

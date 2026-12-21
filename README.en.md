@@ -4,6 +4,10 @@ A local file vault for Mac. Encrypt photos, videos, and other files, then previe
 
 [简体中文](README.md) · English
 
+**[Download Stillbox v0.1.3](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.3)** · [View all releases](https://github.com/qiuyulc/Stillbox/releases)
+
+Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple. Under **Assets** on the release page, download `Stillbox_0.1.3_aarch64.dmg`; the `Source code` archives are not installers.
+
 ![The Stillbox file list and an image thumbnail in the details pane](docs/screenshots/workspace-en.png)
 
 > **Tested on:** One MacBook Pro (Apple M3 Pro, macOS 15.3.1) passed local builds and automated tests. Other hardware and platforms have not been verified.
