@@ -4,9 +4,9 @@ A local file vault for Mac. Encrypt photos, videos, and other files, then previe
 
 [简体中文](README.md) · English
 
-**[Download Stillbox v0.1.4](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.4)** · [View all releases](https://github.com/qiuyulc/Stillbox/releases)
+**[Download Stillbox v0.1.5](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.5)** · [View all releases](https://github.com/qiuyulc/Stillbox/releases)
 
-Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple. Under **Assets** on the release page, download `Stillbox_0.1.4_aarch64.dmg`; the `Source code` archives are not installers.
+Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple. Under **Assets** on the release page, download `Stillbox_0.1.5_aarch64.dmg`; the `Source code` archives are not installers.
 
 ![The Stillbox file list and an image thumbnail in the details pane](docs/screenshots/workspace-en.png)
 
@@ -28,7 +28,7 @@ If you have an **Apple silicon (arm64) DMG** that matches the source, open it an
 
 ## Everyday use
 
-- **Preview.** Common image and plain-text formats and MP4/WebM are supported. In-memory image and text previews are limited to 16 MiB. Videos stream in chunks, start muted, and depend on system codec support. PDFs, archives, and installers can be imported but aren't previewed in the app.
+- **Preview.** Common image and plain-text formats, PDFs, and MP4/WebM are supported. In-memory image, text, and PDF previews are limited to 16 MiB. macOS uses the built-in PDFKit for paging, zoom, and password-protected PDFs, without downloads or plugins. Videos stream in chunks, start muted, and depend on system codec support. Archives and installers can be imported but are not previewed in the app.
 - **Keep files apart.** Create and switch between vaults. Within a vault, the **Private Folder** stays out of the regular file list and search and asks for the current vault password again. It is not a separate layer of encryption.
 - **Lock.** Lock manually or choose how long the window can be unfocused before it locks.
 - **Originals.** Imports keep originals by default. You can send them to the system Trash after Stillbox verifies and saves the encrypted copy. This is not secure erasure. Unencrypted originals, trashed files, and restored copies aren't protected by the vault.
