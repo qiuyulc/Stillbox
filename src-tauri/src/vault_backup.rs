@@ -275,6 +275,56 @@ mod tests {
     }
 
     #[test]
+    fn restored_backup_can_open_the_same_file_in_memory_without_the_source_vault() {
+        use crate::{preview_formats, vault_state::Backend};
+
+        let (base, source, id, _) = fixture();
+        let backup_parent = base.path().join("backups");
+        let restore_parent = base.path().join("restored");
+        fs::create_dir(&backup_parent).unwrap();
+        fs::create_dir(&restore_parent).unwrap();
+
+        let mut source_index = load_index(&source, &KEY).unwrap();
+        let item = source_index.entries.iter_mut().find(|entry| entry.id == id).unwrap();
+        item.name = "sample.txt".into();
+        save_index(&source, &source_index, &KEY).unwrap();
+
+        let mut progress = Progress::new(None);
+        let backup = create(&source, &backup_parent, &KEY, &mut progress).unwrap();
+        // The active vault is no longer at its original path. Recovery can only
+        // work from the chosen archive, without modifying it or using a live vault.
+        fs::rename(&source, base.path().join("disconnected-source")).unwrap();
+        let restored = restore(&backup, &restore_parent, &mut progress).unwrap();
+        assert_eq!(restored.parent(), Some(restore_parent.canonicalize().unwrap().as_path()));
+        assert!(is_archive(&backup));
+
+        let meta = read_meta(&restored).unwrap();
+        assert!(open_dek("incorrect password", &meta, false).is_err());
+        let key = open_dek(PASSWORD, &meta, false).unwrap();
+        let index = load_index(&restored, &key).unwrap();
+        let mut vault = Backend {
+            repository: restored.clone(),
+            meta: Some(meta),
+            key: Some(key),
+            index: Some(index),
+            private_view: false,
+            status: String::new(),
+            error: String::new(),
+            recovery_code: None,
+            video_chunks: Default::default(),
+            http_tokens: Default::default(),
+            preview_generation: 0,
+        };
+        let reopened = preview_formats::preview(&vault, &id).unwrap();
+        assert_eq!(reopened.name, "sample.txt");
+        assert_eq!(reopened.kind, "text");
+        assert_eq!(reopened.content, "test data");
+        assert!(!restored.join("sample.txt").exists());
+        vault.locked();
+        assert!(preview_formats::preview(&vault, &id).is_err());
+    }
+
+    #[test]
     fn corruption_leaves_no_partial_backup_or_restored_vault() {
         let (base, repo, public, private) = fixture();
         let destination = base.path().join("destination");
