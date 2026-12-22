@@ -6,6 +6,7 @@ mod dialogs;
 mod file_operations;
 mod focus_lock;
 mod preview_formats;
+mod pdf_preview;
 mod repositories;
 mod transfer;
 mod vault_auth;
@@ -78,6 +79,7 @@ fn main() {
             vault_entries::rename_entry,
             vault_entries::set_entry_private,
             vault_entries::preview,
+            pdf_preview::preview_pdf_page,
             vault_entries::export_entry,
             vault_entries::delete_entry,
             vault_entries::delete_entries,

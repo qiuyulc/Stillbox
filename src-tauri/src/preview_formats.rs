@@ -7,6 +7,7 @@ use zeroize::Zeroizing;
 #[derive(Deserialize)]
 struct Formats {
     max_in_memory_bytes: u64,
+    pdf_max_bytes: u64,
     text: Vec<String>,
     images: HashMap<String, String>,
     videos: HashMap<String, String>,
@@ -34,6 +35,13 @@ pub(super) fn preview(app: &Backend, id: &str) -> Result<PreviewResult, String> 
     let ext = extension(&entry.name);
     let formats = formats();
     if formats.videos.contains_key(&ext) { return Ok(result("video", String::new())); }
+    if ext == "pdf" && cfg!(target_os = "macos") {
+        return if entry.size <= formats.pdf_max_bytes {
+            Ok(result("pdf", String::new()))
+        } else {
+            Ok(result("message", "文件超过内存预览的大小上限，可以恢复到明文位置后打开。".into()))
+        };
+    }
     let mime = formats.images.get(&ext);
     if mime.is_none() && !formats.text.contains(&ext) {
         return Ok(result("message", "此文件类型不支持预览，可以恢复到明文位置后打开。".into()));
@@ -42,6 +50,24 @@ pub(super) fn preview(app: &Backend, id: &str) -> Result<PreviewResult, String> 
         return Ok(result("message", "文件超过内存预览的大小上限，可以恢复到明文位置后打开。".into()));
     }
 
+    let bytes = read_bytes(app, entry)?;
+    Ok(match mime {
+        Some(mime) => result("image", format!("data:{mime};base64,{}", BASE64.encode(bytes.as_slice()))),
+        None => result("text", String::from_utf8_lossy(&bytes).into_owned()),
+    })
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn read_pdf(app: &Backend, id: &str) -> Result<Zeroizing<Vec<u8>>, String> {
+    let entry = app.scoped_entry(id).filter(|entry| !entry.is_dir && extension(&entry.name) == "pdf")
+        .ok_or_else(|| "项目不存在".to_string())?;
+    if entry.size > formats().pdf_max_bytes {
+        return Err("文件超过内存预览的大小上限，可以恢复到明文位置后打开。".into());
+    }
+    read_bytes(app, entry)
+}
+
+fn read_bytes(app: &Backend, entry: &crate::vault_state::VaultEntry) -> Result<Zeroizing<Vec<u8>>, String> {
     let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?;
     let storage = entry.storage_name.as_ref().ok_or_else(|| "存储映射缺失".to_string())?;
     let mut bytes = Zeroizing::new(Vec::new());
@@ -50,10 +76,7 @@ pub(super) fn preview(app: &Backend, id: &str) -> Result<PreviewResult, String> 
         bytes.extend_from_slice(chunk);
         Ok(())
     })?;
-    Ok(match mime {
-        Some(mime) => result("image", format!("data:{mime};base64,{}", BASE64.encode(bytes.as_slice()))),
-        None => result("text", String::from_utf8_lossy(&bytes).into_owned()),
-    })
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -78,7 +101,7 @@ mod tests {
                 make("image", "sample.png@1192w.AvIf", 5),
             ] }),
             private_view: false, status: String::new(), error: String::new(), recovery_code: None,
-            video_chunks: HashMap::new(), http_tokens: HashMap::new(),
+            video_chunks: HashMap::new(), http_tokens: HashMap::new(), preview_generation: 0,
         };
         assert!(preview(&app, "dmg").unwrap().content.contains("不支持预览"));
         assert!(preview(&app, "large").unwrap().content.contains("大小上限"));

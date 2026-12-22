@@ -24,7 +24,8 @@ export type PasswordInput = { password: string; confirm: string }
 export type RecoveryInput = PasswordInput & { recovery: string }
 export type PasswordChange = PasswordInput & { current: string }
 export type FolderId = string | null
-export type Preview = { kind: 'text' | 'image' | 'video' | 'message' | 'folder'; content: string; name: string }
+export type Preview = { kind: 'text' | 'image' | 'video' | 'pdf' | 'message' | 'folder'; content: string; name: string }
+export type PdfPageResult = { kind: 'page'; pages: number; image: string } | { kind: 'passwordRequired' | 'wrongPassword' }
 export type TransferUpdate = {
   phase: 'preparingImport' | 'encrypting' | 'verifyingImport' | 'finishingImport' | 'trashingOriginals' |
     'preparingRestore' | 'restoringFile' | 'finishingRestore' | 'copyingBackup' | 'verifyingBackup' | 'finishingBackup' | 'restoringBackup'
@@ -86,6 +87,8 @@ export const vaultApi = {
   setEntryPrivate: (id: string, privateView: boolean, expectedRepository: string, expectedIds?: string[]) =>
     invoke<VaultState>('set_entry_private', { id, private: privateView, expectedRepository, expectedIds }),
   preview: (id: string) => invoke<Preview>('preview', { id }),
+  previewPdfPage: (id: string, page: number, pixels: number, password?: string) =>
+    invoke<PdfPageResult>('preview_pdf_page', { id, page, pixels, password }),
   openVideo: (id: string, thumbnail = false) => invoke<string>('get_video_url', { id, thumbnail }),
   closeVideo: (url: string) => invoke<void>('close_video_url', { url }),
 }

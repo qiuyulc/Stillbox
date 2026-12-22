@@ -1,5 +1,6 @@
 {
   "max_in_memory_bytes": 16777216,
+  "pdf_max_bytes": 16777216,
   "text": ["txt", "md", "json", "rs", "log", "toml", "yaml", "yml", "xml", "csv", "html", "css", "js", "ts", "jsx", "tsx", "sql", "ini", "conf"],
   "images": {
     "png": "image/png",

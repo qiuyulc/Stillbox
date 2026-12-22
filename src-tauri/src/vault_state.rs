@@ -48,6 +48,7 @@ pub(crate) struct Backend {
     pub(crate) error: String,
     pub(crate) recovery_code: Option<RecoveryPhrase>,
     pub(crate) video_chunks: HashMap<String, ChunkOffsets>,
+    pub(crate) preview_generation: u64,
     pub(crate) http_tokens: HashMap<String, String>,
 }
 impl Backend {
@@ -64,6 +65,7 @@ impl Backend {
             error: String::new(),
             recovery_code: None,
             video_chunks: HashMap::new(),
+            preview_generation: 0,
             http_tokens: HashMap::new(),
         }
     }
@@ -72,6 +74,7 @@ impl Backend {
         self.error.clear();
     }
     pub(crate) fn locked(&mut self) {
+        self.preview_generation = self.preview_generation.wrapping_add(1);
         if let Some(key) = self.key.as_mut() {
             key.zeroize();
         }
@@ -131,6 +134,7 @@ impl Backend {
             return Err("请先解锁保险箱".into());
         }
         if self.private_view != private {
+            self.preview_generation = self.preview_generation.wrapping_add(1);
             self.http_tokens.clear();
             self.video_chunks.clear();
         }

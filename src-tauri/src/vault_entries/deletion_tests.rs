@@ -40,6 +40,7 @@ fn fixture() -> (tempfile::TempDir, Backend, String, String) {
         error: String::new(),
         recovery_code: None,
         video_chunks: HashMap::new(),
+        preview_generation: 0,
         http_tokens: HashMap::new(),
     };
     (temporary, app, delete_blob, shared_blob)

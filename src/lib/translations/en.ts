@@ -237,6 +237,19 @@ const entries = `
 整个文件夹及其中的内容将移到「全部文件」的根目录，并出现在普通文件列表和搜索中。|The entire folder and its contents will move to the root of All Files and appear in the normal file list and search.
 移入私密目录|Move to Private Folder
 加入私密目录|Move to Private Folder
+PDF 预览控制|PDF preview controls
+输入 PDF 打开密码|Enter the PDF password
+打开 PDF|Open PDF
+PDF 打开密码不正确。|Incorrect PDF password.
+PDF 预览已关闭。|The PDF preview was closed.
+无法预览此 PDF。|Could not preview this PDF.
+正在读取另一页 PDF，请重试。|Another PDF page is loading. Try again.
+上一页|Previous page
+下一页|Next page
+第 {0} / {1} 页|Page {0} of {1}
+缩小|Zoom out
+放大|Zoom in
+{0} · 第 {1} 页|{0} · Page {1}
 正在加载预览…|Loading preview…
 在内存中分片读取，不生成临时明文文件。|Streamed in memory without creating temporary unencrypted files.
 此文件暂不支持预览。|Preview is not available for this file.

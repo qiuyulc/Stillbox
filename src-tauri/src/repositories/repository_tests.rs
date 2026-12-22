@@ -132,6 +132,7 @@ fn recent_and_relocate_reject_missing_or_empty_destinations_without_creating_any
         error: String::new(),
         recovery_code: None,
         video_chunks: HashMap::new(),
+        preview_generation: 0,
         http_tokens: HashMap::new(),
     }));
     assert!(switch_repository(&state, missing.clone(), true, None).is_err());
@@ -189,6 +190,7 @@ fn active_fixture(path: &Path) -> Backend {
         error: String::new(),
         recovery_code: None,
         video_chunks: Default::default(),
+        preview_generation: 0,
         http_tokens: Default::default(),
     }
 }

@@ -74,6 +74,7 @@ fn loopback_head_seek_full_and_lock() {
         error: String::new(),
         recovery_code: None,
         video_chunks: HashMap::new(),
+        preview_generation: 0,
         http_tokens: HashMap::new(),
     };
     let state = Arc::new(Mutex::new(app));
