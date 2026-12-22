@@ -1,10 +1,11 @@
 import { LockKeyhole } from 'lucide-react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { useVaultWorkspace } from '../../hooks/useVaultWorkspace'
 import { useI18n } from '../../lib/i18n'
-import type { Entry, VaultState } from '../../lib/vault-api'
+import type { Entry, FolderId, VaultState } from '../../lib/vault-api'
+import type { SearchScope } from '../../lib/vault-search'
 import type { ShortcutBindings } from '../../lib/vault-shortcuts'
 import { VaultFileList } from './VaultFileList'
 import { VaultPreviewPane } from './VaultPreviewPane'
@@ -27,6 +28,38 @@ export function VaultWorkspaceView({
 }: WorkspaceViewProps) {
   const { t, message } = useI18n()
   const [batchMode, setBatchMode] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const restoreScroll = useRef<number | null>(null)
+  const [returnSearch, setReturnSearch] = useState<{ parent: FolderId; query: string; scope: SearchScope; scroll: number } | null>(null)
+
+  useLayoutEffect(() => {
+    if (restoreScroll.current === null || !files.searchingAll || !listRef.current) return
+    listRef.current.scrollTop = restoreScroll.current
+    restoreScroll.current = null
+  }, [files.searchingAll, files.search, files.searchScope])
+
+  function openLocation(parent: FolderId) {
+    if (files.searchingAll) {
+      setReturnSearch({ parent: files.parent, query: files.search, scope: files.searchScope, scroll: listRef.current?.scrollTop ?? 0 })
+    }
+    if (listRef.current) listRef.current.scrollTop = 0
+    files.navigateFolder(parent)
+  }
+
+  function returnToSearch() {
+    if (!returnSearch || blocked) return
+    finishBatch()
+    restoreScroll.current = returnSearch.scroll
+    files.restoreSearch(returnSearch.parent, returnSearch.query, returnSearch.scope)
+    setReturnSearch(null)
+    requestAnimationFrame(() => searchInput.current?.focus({ preventScroll: true }))
+  }
+
+  function setSearch(query: string) {
+    if (query.trim()) setReturnSearch(null)
+    files.setSearch(query)
+  }
+
   const entry = files.current
   const preview = !batchMode && entry && files.preview?.id === entry.id ? files.preview : null
   const error = files.error || state.error
@@ -54,8 +87,9 @@ export function VaultWorkspaceView({
 
   return <main className="main desktop-main">
       <VaultToolbar privateView={state.private_view} busy={files.busy}
-        search={files.search} setSearch={files.setSearch} searchInput={searchInput} shortcuts={bindings}
+        search={files.search} setSearch={setSearch} searchInput={searchInput} shortcuts={bindings}
         searchScope={files.searchScope} setSearchScope={scope => {
+          setReturnSearch(null)
           if (scope === 'all') finishBatch()
           files.setSearchScope(scope)
         }}
@@ -70,7 +104,8 @@ export function VaultWorkspaceView({
             select={files.select} selectRow={files.selectRow} selectAll={files.selectAll}
             clearSelection={files.clearSelection} batchMode={batchMode && !files.searchingAll} finishBatch={finishBatch}
             resultLocations={files.resultLocations} searchingAll={files.searchingAll}
-            showInfo={files.showInfo} navigate={files.navigateFolder}
+            showInfo={files.showInfo} navigate={files.navigateFolder} openLocation={openLocation} listRef={listRef}
+            returnToSearch={returnSearch && !files.search.trim() ? returnToSearch : undefined}
             moveSelection={() => onMove(files.selectedEntries)} deleteSelection={() => askDelete(files.selectedEntries)}
             openPreview={files.openPreview} openMenu={files.setMenu} importFiles={() => files.pickImport('files')}
             dropFiles={files.dropImport} allowDrop={!blocked && !files.searchingAll} busy={files.busy} />

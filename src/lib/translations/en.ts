@@ -183,6 +183,7 @@ const entries = `
 搜索范围|Search scope
 本目录|This folder
 全目录|All folders
+返回搜索结果|Back to results
 全目录搜索结果|Search results in all folders
 打开所在目录：{0}|Open containing folder: {0}
 位置：{0}|Location: {0}

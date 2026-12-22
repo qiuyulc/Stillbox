@@ -132,6 +132,14 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     setParent(id)
   }
 
+  function restoreSearch(folder: FolderId, query: string, scope: SearchScope) {
+    clearSelection()
+    setMenu(null)
+    setParent(folder && folders.has(folder) ? folder : null)
+    setSearchValue(query)
+    setScope(scope)
+  }
+
   function showInfo(entry: Entry) {
     previewRequest.current++
     anchorRow(entry)
@@ -209,7 +217,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   return {
     parent, current, selectedEntries, visibleEntries, breadcrumbs, preview, search, setSearch, searchScope, setSearchScope, searchingAll, resultLocations, sort, sortBy, resetSort, menu, setMenu,
     rename, moveMany, removeMany, changeEntryPrivacy, anchorRow, select, selectRow, selectAll, clearSelection,
-    navigateFolder, showInfo, openPreview, closePreview, run, busy, error,
+    navigateFolder, restoreSearch, showInfo, openPreview, closePreview, run, busy, error,
     ...transfers,
   }
 }

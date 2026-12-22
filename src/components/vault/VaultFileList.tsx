@@ -1,6 +1,6 @@
 import { useI18n } from '../../lib/i18n'
 import { useEffect, useMemo, useRef } from 'react'
-import { Check, Minus, Trash2, X, ChevronDown, ChevronRight, ChevronUp, Eye, File, FileImage, FileVideo, Folder, FolderInput, FolderOpen, Info, RotateCcw, SearchX } from 'lucide-react'
+import { ArrowLeft, Check, Minus, Trash2, X, ChevronDown, ChevronRight, ChevronUp, Eye, File, FileImage, FileVideo, Folder, FolderInput, FolderOpen, Info, RotateCcw, SearchX } from 'lucide-react'
 import { useVaultDrop } from '../../hooks/useVaultDrop'
 import { canPreview } from '../../lib/preview-formats'
 import { formatFileSize } from '../../lib/format-file-size'
@@ -11,7 +11,7 @@ import type { FileMenu } from '../../hooks/useVaultWorkspace'
 import { acceptsSelectionShortcut } from '../../lib/vault-selection'
 import type { SelectionGesture } from '../../lib/vault-selection'
 import { modifierMatches } from '../../lib/vault-shortcuts'
-import type { MouseEvent } from 'react'
+import type { MouseEvent, RefObject } from 'react'
 import { Breadcrumb } from '../ui/breadcrumb'
 import { Button } from '../ui/button'
 
@@ -34,7 +34,7 @@ function BatchCheckbox({ label, checked, mixed = false, disabled, onChange }: {
 
 export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sortBy, resetSort, search, setSearch,
   select, selectRow, selectAll, clearSelection, batchMode, finishBatch, resultLocations, searchingAll,
-  moveSelection, deleteSelection, showInfo, navigate,
+  moveSelection, deleteSelection, showInfo, navigate, openLocation, listRef, returnToSearch,
   openPreview, openMenu, importFiles, dropFiles, allowDrop, busy,
 }: {
   entries: Entry[]
@@ -57,6 +57,9 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   deleteSelection: () => void
   showInfo: (entry: Entry) => void
   navigate: (id: FolderId) => void
+  openLocation: (id: FolderId) => void
+  listRef: RefObject<HTMLDivElement | null>
+  returnToSearch?: () => void
   openPreview: (entry: Entry) => void
   openMenu: (menu: FileMenu) => void
   importFiles: () => void
@@ -131,6 +134,9 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   return <section ref={dropArea} className={'card files vault-work-pane vault-drop-area' + (hasSearch ? ' vault-search-matches' : '')}
     onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
     <div className="vault-list-pathbar">
+      {returnToSearch && <Button variant="vault" className="vault-return-search" disabled={busy} onClick={returnToSearch}>
+        <ArrowLeft size={13} aria-hidden="true" />{t("返回搜索结果")}
+      </Button>}
       {searchingAll
         ? <div className="vault-search-results">{t("全目录搜索结果")}</div>
         : <Breadcrumb items={breadcrumbs} onNavigate={navigate} />}
@@ -168,7 +174,7 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
       {sortColumn('date', t("添加日期"))}
       <span aria-hidden="true" />
     </div>
-    <div className="list">
+    <div className="list" ref={listRef}>
       {entries.length ? entries.map(entry => {
         const Icon = iconFor(entry)
         const previewable = canPreview(entry)
@@ -209,7 +215,7 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
               <b title={entry.name}>{entry.name}</b>
               {location && <button type="button" className="vault-result-location" disabled={busy}
                 title={t("打开所在目录：{0}", location)}
-                onClick={event => { event.stopPropagation(); navigate(entry.parent || null) }}
+                onClick={event => { event.stopPropagation(); openLocation(entry.parent || null) }}
                 onDoubleClick={event => event.stopPropagation()}>{t("位置：{0}", location)}</button>}
             </div>
           </div>
