@@ -2,6 +2,8 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultVaultSort, nextVaultSort, sortVaultEntries } from '../lib/vault-sort'
 import type { VaultSortField } from '../lib/vault-sort'
+import { matchingVaultEntries, vaultFolderLineage } from '../lib/vault-search'
+import type { SearchScope } from '../lib/vault-search'
 import { canPreview } from '../lib/preview-formats'
 import { errorMessage, vaultApi } from '../lib/vault-api'
 import type { Entry, FolderId, Preview, VaultState } from '../lib/vault-api'
@@ -23,6 +25,9 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   const selectionAnchor = useRef<string | null>(null)
   const [preview, setPreview] = useState<PreviewState | null>(null)
   const [search, setSearchValue] = useState('')
+  const [searchScope, setScope] = useState<SearchScope>('folder')
+  const hasSearch = Boolean(search.trim())
+  const searchingAll = searchScope === 'all' && hasSearch
   const [sort, setSort] = useState(defaultVaultSort)
   const [menu, setMenu] = useState<FileMenu | null>(null)
   const [busy, setBusy] = useState(false)
@@ -45,11 +50,8 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   }, [])
 
   const visibleEntries = useMemo(() => {
-    const query = search.toLocaleLowerCase(locale)
-    const matching = state.entries.filter(entry => (entry.parent || null) === parent &&
-      (!query || entry.name.toLocaleLowerCase(locale).includes(query)))
-    return sortVaultEntries(matching, sort, locale)
-  }, [state.entries, parent, search, sort, locale])
+    return sortVaultEntries(matchingVaultEntries(state.entries, parent, search, searchScope, locale), sort, locale)
+  }, [state.entries, parent, search, searchScope, sort, locale])
 
   const selectedEntries = useMemo(() => visibleEntries.filter(entry => selection.has(entry.id)), [visibleEntries, selection])
   const current = selectedEntries.length === 1 ? selectedEntries[0] : undefined
@@ -61,16 +63,23 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
 
   function resetSort() { setSort(defaultVaultSort) }
 
-  const breadcrumbs = useMemo(() => {
-    const folders = new Map(state.entries.filter(entry => entry.is_dir).map(entry => [entry.id, entry]))
-    const visited = new Set<string>()
-    const path: { id: FolderId; label: string }[] = []
-    for (let folder = folders.get(parent ?? ''); folder && !visited.has(folder.id); folder = folders.get(folder.parent ?? '')) {
-      visited.add(folder.id)
-      path.push({ id: folder.id, label: folder.name })
+  const folders = useMemo(() => new Map(state.entries.filter(entry => entry.is_dir).map(entry => [entry.id, entry])), [state.entries])
+  const rootLabel = state.private_view ? t("私密目录") : t("全部文件")
+  const breadcrumbs = useMemo(() => [
+    { id: null, label: rootLabel },
+    ...vaultFolderLineage(folders, parent).map(folder => ({ id: folder.id, label: folder.name })),
+  ], [folders, parent, rootLabel])
+  const resultLocations = useMemo(() => {
+    if (!hasSearch) return undefined
+    const locations = new Map<FolderId, string>()
+    for (const entry of visibleEntries) {
+      const folderId = entry.parent || null
+      if (!locations.has(folderId)) {
+        locations.set(folderId, [rootLabel, ...vaultFolderLineage(folders, folderId).map(folder => folder.name)].join(' / '))
+      }
     }
-    return [{ id: null, label: state.private_view ? t("私密目录") : t("全部文件") }, ...path.reverse()]
-  }, [state.entries, state.private_view, parent, t])
+    return locations
+  }, [hasSearch, visibleEntries, folders, rootLabel])
 
   function closePreview() {
     previewRequest.current++
@@ -86,6 +95,13 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   function setSearch(value: string) {
     if (value !== search) clearSelection()
     setSearchValue(value)
+  }
+
+  function setSearchScope(scope: SearchScope) {
+    if (scope === searchScope) return
+    clearSelection()
+    setMenu(null)
+    setScope(scope)
   }
 
   function anchorRow(entry: Entry) { selectionAnchor.current = entry.id }
@@ -191,7 +207,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   const transfers = useVaultTransfers({ state, parent, current, alive, pending, setBusy, setError, onState, run })
 
   return {
-    parent, current, selectedEntries, visibleEntries, breadcrumbs, preview, search, setSearch, sort, sortBy, resetSort, menu, setMenu,
+    parent, current, selectedEntries, visibleEntries, breadcrumbs, preview, search, setSearch, searchScope, setSearchScope, searchingAll, resultLocations, sort, sortBy, resetSort, menu, setMenu,
     rename, moveMany, removeMany, changeEntryPrivacy, anchorRow, select, selectRow, selectAll, clearSelection,
     navigateFolder, showInfo, openPreview, closePreview, run, busy, error,
     ...transfers,

@@ -33,7 +33,7 @@ function BatchCheckbox({ label, checked, mixed = false, disabled, onChange }: {
 }
 
 export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sortBy, resetSort, search, setSearch,
-  select, selectRow, selectAll, clearSelection, batchMode, finishBatch,
+  select, selectRow, selectAll, clearSelection, batchMode, finishBatch, resultLocations, searchingAll,
   moveSelection, deleteSelection, showInfo, navigate,
   openPreview, openMenu, importFiles, dropFiles, allowDrop, busy,
 }: {
@@ -51,6 +51,8 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   clearSelection: () => void
   batchMode: boolean
   finishBatch: () => void
+  searchingAll: boolean
+  resultLocations?: ReadonlyMap<FolderId, string>
   moveSelection: () => void
   deleteSelection: () => void
   showInfo: (entry: Entry) => void
@@ -71,10 +73,10 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   const dropArea = useRef<HTMLElement>(null)
   const dropActive = useVaultDrop(dropArea, allowDrop, dropFiles)
   const selectedIds = new Set(selectedEntries.map(entry => entry.id))
-  const multiple = selectedIds.size > 1
+  const multiple = !searchingAll && selectedIds.size > 1
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (!allowDrop || busy || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+      if (searchingAll || !allowDrop || busy || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
           !acceptsSelectionShortcut(event.target) || document.fullscreenElement ||
           document.querySelector('dialog[open], .vault-video-expanded')) return
       if (event.key.toLowerCase() === 'a' && !event.shiftKey && modifierMatches(event) && entries.length) {
@@ -90,12 +92,12 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [allowDrop, busy, entries.length, batchMode, multiple, selectAll, clearSelection, finishBatch])
+  }, [searchingAll, allowDrop, busy, entries.length, batchMode, multiple, selectAll, clearSelection, finishBatch])
 
   function clickRow(entry: Entry, event: MouseEvent<HTMLDivElement>) {
     if (busy) return
     const toggle = modifierMatches(event)
-    if (batchMode || event.shiftKey || toggle) {
+    if (!searchingAll && (batchMode || event.shiftKey || toggle)) {
       event.preventDefault()
       if (event.detail < 2) selectRow(entry, event.shiftKey ? (toggle ? 'extend' : 'range') : 'toggle')
       return
@@ -124,10 +126,14 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
     </Button>
   }
 
-  return <section ref={dropArea} className="card files vault-work-pane vault-drop-area"
+  const hasSearch = Boolean(search.trim())
+
+  return <section ref={dropArea} className={'card files vault-work-pane vault-drop-area' + (hasSearch ? ' vault-search-matches' : '')}
     onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
     <div className="vault-list-pathbar">
-      <Breadcrumb items={breadcrumbs} onNavigate={navigate} />
+      {searchingAll
+        ? <div className="vault-search-results">{t("全目录搜索结果")}</div>
+        : <Breadcrumb items={breadcrumbs} onNavigate={navigate} />}
       {sortChanged && <Button variant="vault" className="vault-reset-sort" onClick={() => {
         dateHeading.current?.focus({ preventScroll: true })
         resetSort()
@@ -167,6 +173,7 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
         const Icon = iconFor(entry)
         const previewable = canPreview(entry)
         const ActionIcon = entry.is_dir ? ChevronRight : previewable ? Eye : Info
+        const location = resultLocations?.get(entry.parent || null)
         const added = Date.parse(entry.created_at)
         const validDate = Number.isFinite(added)
         return (
@@ -178,7 +185,7 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
             event.preventDefault()
             if (event.repeat) return
             const toggle = modifierMatches(event)
-            if (batchMode || event.shiftKey || toggle) {
+            if (!searchingAll && (batchMode || event.shiftKey || toggle)) {
               selectRow(entry, event.shiftKey ? (toggle ? 'extend' : 'range') : 'toggle')
             } else showInfo(entry)
           }}
@@ -198,7 +205,13 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
             {batchMode && <BatchCheckbox label={t("选择：{0}", entry.name)}
               checked={selectedIds.has(entry.id)} disabled={busy} onChange={() => selectRow(entry, 'toggle')} />}
             <Icon className={entry.is_dir ? 'desktop-file-icon is-folder' : 'desktop-file-icon'} size={16} aria-hidden="true" />
-            <b title={entry.name}>{entry.name}</b>
+            <div className="vault-file-label">
+              <b title={entry.name}>{entry.name}</b>
+              {location && <button type="button" className="vault-result-location" disabled={busy}
+                title={t("打开所在目录：{0}", location)}
+                onClick={event => { event.stopPropagation(); navigate(entry.parent || null) }}
+                onDoubleClick={event => event.stopPropagation()}>{t("位置：{0}", location)}</button>}
+            </div>
           </div>
           <small className="desktop-file-size">{entry.is_dir ? '—' : formatFileSize(entry.size)}</small>
           {validDate
@@ -217,11 +230,11 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
         </div>
         )
       }) : <div className="files-empty">
-        <div className="files-empty-icon">{search ? <SearchX size={25} aria-hidden="true" /> : <FolderOpen size={27} aria-hidden="true" />}</div>
-        <div className="files-empty-title">{search ? t("没有匹配的文件") : t("这里还没有文件")}</div>
-        {!search && <p className="vault-drop-tip">{t("也可以把文件或文件夹拖到这里。")}</p>}
+        <div className="files-empty-icon">{hasSearch ? <SearchX size={25} aria-hidden="true" /> : <FolderOpen size={27} aria-hidden="true" />}</div>
+        <div className="files-empty-title">{hasSearch ? t("没有匹配的文件") : t("这里还没有文件")}</div>
+        {!hasSearch && <p className="vault-drop-tip">{t("也可以把文件或文件夹拖到这里。")}</p>}
         <Button variant="vault" className="files-empty-action" disabled={busy}
-          onClick={() => search ? setSearch('') : importFiles()}>{search ? t("清除搜索") : t("锁入文件")}</Button>
+          onClick={() => hasSearch ? setSearch('') : importFiles()}>{hasSearch ? t("清除搜索") : t("锁入文件")}</Button>
       </div>}
     </div>
     {dropActive && <div className="vault-drop-indicator" role="status">

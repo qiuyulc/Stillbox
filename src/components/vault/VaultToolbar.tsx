@@ -5,13 +5,17 @@ import { describeShortcut } from '../../lib/vault-shortcuts'
 import type { ShortcutBindings } from '../../lib/vault-shortcuts'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import type { SearchScope } from '../../lib/vault-search'
 
-export function VaultToolbar({ privateView, busy, search, setSearch, searchInput, shortcuts,
+export function VaultToolbar({ privateView, busy, search, setSearch, searchScope, setSearchScope, searchInput, shortcuts,
   importFiles, importFolder, newFolder, batchMode, toggleBatch, batchDisabled }: {
   privateView: boolean
   busy: boolean
   search: string
   setSearch: (value: string) => void
+  searchScope: SearchScope
+  setSearchScope: (scope: SearchScope) => void
   searchInput: RefObject<HTMLInputElement | null>
   shortcuts: ShortcutBindings
   importFiles: () => void
@@ -45,11 +49,18 @@ export function VaultToolbar({ privateView, busy, search, setSearch, searchInput
       </Button>
     </div>
     <div className="desktop-spacer" aria-hidden="true" />
-    <label className="desktop-search">
+    <div className="desktop-search">
       <Search size={14} aria-hidden="true" />
       <Input ref={searchInput} value={search} onChange={event => setSearch(event.target.value)}
-        placeholder={t("搜索当前目录")} aria-label={t("搜索当前目录")} aria-keyshortcuts={searchShortcut.aria}
-        title={t("搜索当前目录（{0}）", searchShortcut.label)} />
-    </label>
+        placeholder={t("搜索名称")} aria-label={t("搜索名称")} aria-keyshortcuts={searchShortcut.aria}
+        title={t("搜索名称（{0}）", searchShortcut.label)} />
+      <Select value={searchScope} onValueChange={value => setSearchScope(value === 'all' ? 'all' : 'folder')}>
+        <SelectTrigger className="vault-search-scope" aria-label={t("搜索范围")}><SelectValue /></SelectTrigger>
+        <SelectContent align="end">
+          <SelectItem value="folder">{t("本目录")}</SelectItem>
+          <SelectItem value="all">{t("全目录")}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
   </header>
 }

@@ -55,8 +55,12 @@ export function VaultWorkspaceView({
   return <main className="main desktop-main">
       <VaultToolbar privateView={state.private_view} busy={files.busy}
         search={files.search} setSearch={files.setSearch} searchInput={searchInput} shortcuts={bindings}
+        searchScope={files.searchScope} setSearchScope={scope => {
+          if (scope === 'all') finishBatch()
+          files.setSearchScope(scope)
+        }}
         importFiles={() => files.pickImport('files')} importFolder={() => files.pickImport('folder')}
-        batchMode={batchMode} toggleBatch={toggleBatch} batchDisabled={blocked || (!batchMode && !files.visibleEntries.length)}
+        batchMode={batchMode} toggleBatch={toggleBatch} batchDisabled={blocked || files.searchingAll || (!batchMode && !files.visibleEntries.length)}
         newFolder={openNewFolder} />
       {error && <div className="error" role="alert">{message(error)}</div>}
       <Group orientation="horizontal" className="grid desktop-workspace">
@@ -64,11 +68,12 @@ export function VaultWorkspaceView({
           <VaultFileList entries={files.visibleEntries} selectedEntries={files.selectedEntries} breadcrumbs={files.breadcrumbs}
             sort={files.sort} sortBy={files.sortBy} resetSort={files.resetSort} search={files.search} setSearch={files.setSearch}
             select={files.select} selectRow={files.selectRow} selectAll={files.selectAll}
-            clearSelection={files.clearSelection} batchMode={batchMode} finishBatch={finishBatch}
+            clearSelection={files.clearSelection} batchMode={batchMode && !files.searchingAll} finishBatch={finishBatch}
+            resultLocations={files.resultLocations} searchingAll={files.searchingAll}
             showInfo={files.showInfo} navigate={files.navigateFolder}
             moveSelection={() => onMove(files.selectedEntries)} deleteSelection={() => askDelete(files.selectedEntries)}
             openPreview={files.openPreview} openMenu={files.setMenu} importFiles={() => files.pickImport('files')}
-            dropFiles={files.dropImport} allowDrop={!blocked} busy={files.busy} />
+            dropFiles={files.dropImport} allowDrop={!blocked && !files.searchingAll} busy={files.busy} />
         </Panel>
         {preview && <Separator className="resize-handle" />}
         {preview && entry && <Panel id="preview" defaultSize="46%" minSize="300px">

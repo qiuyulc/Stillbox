@@ -176,8 +176,14 @@ const entries = `
 移动到…|Move to…
 恢复到明文位置|Restore Unencrypted Copy
 删除|Delete
-搜索当前目录|Search current folder
-搜索当前目录（{0}）|Search current folder ({0})
+搜索名称|Search names
+搜索名称（{0}）|Search names ({0})
+搜索范围|Search scope
+本目录|This folder
+全目录|All folders
+全目录搜索结果|Search results in all folders
+打开所在目录：{0}|Open containing folder: {0}
+位置：{0}|Location: {0}
 新建文件夹（{0}）|New folder ({0})
 锁入说明|About Importing
 锁入会创建加密副本。你可以保留原件，或在锁入成功后移到废纸篓。|Importing creates encrypted copies. Keep the originals or move them to the Trash after import succeeds.

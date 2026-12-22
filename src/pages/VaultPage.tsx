@@ -64,14 +64,20 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
     navigate(state.private_view ? '/vault/private' : '/vault', { replace: true })
   }
 
+  function planSelection(entries: Entry[]): SelectionPlan | null {
+    const source = entries[0]?.parent || null
+    if (files.busy || !entries.length || entries.some(entry => (entry.parent || null) !== source)) return null
+    return { entries, source }
+  }
+
   function askMove(entries: Entry[]) {
-    if (!files.busy && entries.length) setMovePlan({ entries, source: files.parent })
+    const plan = planSelection(entries)
+    if (plan) setMovePlan(plan)
   }
 
   function askDelete(entries: Entry[]) {
-    if (!files.busy && entries.length) {
-      setDeletePlan({ entries, source: files.parent, ids: subtreeIdsFor(state.entries, entries) })
-    }
+    const plan = planSelection(entries)
+    if (plan) setDeletePlan({ ...plan, ids: subtreeIdsFor(state.entries, entries) })
   }
 
   function changePrivacy(entry: Entry) {

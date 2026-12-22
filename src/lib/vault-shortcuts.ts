@@ -1,6 +1,6 @@
 export type Shortcut = { key: string; shift: boolean }
 export const shortcutNames = {
-  search: '搜索当前目录',
+  search: '搜索名称',
   newFolder: '新建文件夹',
   lock: '立即锁定',
 }
