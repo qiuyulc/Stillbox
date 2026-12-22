@@ -1,5 +1,5 @@
 import { useI18n } from '../../lib/i18n'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Check, Minus, Trash2, X, ChevronDown, ChevronRight, ChevronUp, Eye, File, FileImage, FileVideo, Folder, FolderInput, FolderOpen, Info, RotateCcw, SearchX } from 'lucide-react'
 import { useVaultDrop } from '../../hooks/useVaultDrop'
 import { canPreview } from '../../lib/preview-formats'
@@ -14,8 +14,6 @@ import { modifierMatches } from '../../lib/vault-shortcuts'
 import type { MouseEvent } from 'react'
 import { Breadcrumb } from '../ui/breadcrumb'
 import { Button } from '../ui/button'
-
-const FOLDER_CLICK_WINDOW = 500
 
 function BatchCheckbox({ label, checked, mixed = false, disabled, onChange }: {
   label: string
@@ -35,7 +33,7 @@ function BatchCheckbox({ label, checked, mixed = false, disabled, onChange }: {
 }
 
 export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sortBy, resetSort, search, setSearch,
-  select, anchorRow, selectRow, selectAll, clearSelection, batchMode, finishBatch,
+  select, selectRow, selectAll, clearSelection, batchMode, finishBatch,
   moveSelection, deleteSelection, showInfo, navigate,
   openPreview, openMenu, importFiles, dropFiles, allowDrop, busy,
 }: {
@@ -48,7 +46,6 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   search: string
   setSearch: (search: string) => void
   select: (entry: Entry) => void
-  anchorRow: (entry: Entry) => void
   selectRow: (entry: Entry, gesture: SelectionGesture) => void
   selectAll: () => void
   clearSelection: () => void
@@ -73,16 +70,8 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   const dateHeading = useRef<HTMLButtonElement>(null)
   const dropArea = useRef<HTMLElement>(null)
   const dropActive = useVaultDrop(dropArea, allowDrop, dropFiles)
-  const folderClick = useRef<number | undefined>(undefined)
   const selectedIds = new Set(selectedEntries.map(entry => entry.id))
   const multiple = selectedIds.size > 1
-  const cancelFolderClick = useCallback(() => {
-    window.clearTimeout(folderClick.current)
-    folderClick.current = undefined
-  }, [])
-
-  useEffect(() => cancelFolderClick, [entries, batchMode, cancelFolderClick])
-
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (!allowDrop || busy || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
@@ -91,49 +80,27 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
       if (event.key.toLowerCase() === 'a' && !event.shiftKey && modifierMatches(event) && entries.length) {
         event.preventDefault()
         if (!event.repeat) {
-          cancelFolderClick()
           selectAll()
         }
       } else if (event.key === 'Escape' && (batchMode || multiple)) {
         event.preventDefault()
-        cancelFolderClick()
         if (batchMode) finishBatch()
         else clearSelection()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [allowDrop, busy, entries.length, batchMode, multiple, selectAll, clearSelection, finishBatch, cancelFolderClick])
+  }, [allowDrop, busy, entries.length, batchMode, multiple, selectAll, clearSelection, finishBatch])
 
   function clickRow(entry: Entry, event: MouseEvent<HTMLDivElement>) {
     if (busy) return
     const toggle = modifierMatches(event)
     if (batchMode || event.shiftKey || toggle) {
       event.preventDefault()
-      cancelFolderClick()
       if (event.detail < 2) selectRow(entry, event.shiftKey ? (toggle ? 'extend' : 'range') : 'toggle')
       return
     }
-    chooseRow(entry, event.detail)
-  }
-
-  function chooseRow(entry: Entry, clickCount: number) {
-    cancelFolderClick()
-    anchorRow(entry)
-    if (!entry.is_dir || clickCount === 0) {
-      showInfo(entry)
-    } else if (clickCount === 1) {
-      // Wait before opening the pane: it would move the row under the second click.
-      folderClick.current = window.setTimeout(() => {
-        folderClick.current = undefined
-        showInfo(entry)
-      }, FOLDER_CLICK_WINDOW)
-    }
-  }
-
-  function openFolder(id: FolderId) {
-    cancelFolderClick()
-    navigate(id)
+    if (event.detail < 2) showInfo(entry)
   }
 
   function iconFor(entry: Entry) {
@@ -151,7 +118,6 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
     const desc = active ? t("按{0}排序，当前{1}，点击反转", label, order) : t("按{0}排序", label)
     return <Button ref={field === 'date' ? dateHeading : undefined} variant="vault" className={'file-sort-column file-sort-' + field}
       aria-label={desc} aria-pressed={active} title={desc} onClick={() => {
-        cancelFolderClick()
         sortBy(field)
       }}>
       <span>{label}</span><Icon className="file-sort-indicator" size={10} aria-hidden="true" />
@@ -161,9 +127,8 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   return <section ref={dropArea} className="card files vault-work-pane vault-drop-area"
     onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
     <div className="vault-list-pathbar">
-      <Breadcrumb items={breadcrumbs} onNavigate={openFolder} />
+      <Breadcrumb items={breadcrumbs} onNavigate={navigate} />
       {sortChanged && <Button variant="vault" className="vault-reset-sort" onClick={() => {
-        cancelFolderClick()
         dateHeading.current?.focus({ preventScroll: true })
         resetSort()
       }}>
@@ -214,17 +179,15 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
             if (event.repeat) return
             const toggle = modifierMatches(event)
             if (batchMode || event.shiftKey || toggle) {
-              cancelFolderClick()
               selectRow(entry, event.shiftKey ? (toggle ? 'extend' : 'range') : 'toggle')
-            } else chooseRow(entry, 0)
+            } else showInfo(entry)
           }}
           onDoubleClick={event => {
-            if (!batchMode && !busy && entry.is_dir && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) openFolder(entry.id)
+            if (!batchMode && !busy && entry.is_dir && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) navigate(entry.id)
           }}
           onContextMenu={event => {
             event.preventDefault()
             event.stopPropagation()
-            cancelFolderClick()
             if (busy) return
             const batch = batchMode || (multiple && selectedIds.has(entry.id))
             if (batchMode && !selectedIds.has(entry.id)) selectRow(entry, 'toggle')
@@ -244,8 +207,9 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
           {!batchMode && <Button variant="vault" className="row-action" aria-label={entry.is_dir ? t("打开 {0}", entry.name) : previewable ? t("预览 {0}", entry.name) : t("查看 {0} 的文件信息", entry.name)}
             onClick={event => {
               event.stopPropagation()
-              if (entry.is_dir) openFolder(entry.id)
-              else { cancelFolderClick(); if (previewable) openPreview(entry); else showInfo(entry) }
+              if (entry.is_dir) navigate(entry.id)
+              else if (previewable) openPreview(entry)
+              else showInfo(entry)
             }}
             onDoubleClick={event => event.stopPropagation()}>
             <ActionIcon size={14} aria-hidden="true" /><span>{entry.is_dir ? t("打开") : previewable ? t("预览") : t("信息")}</span>

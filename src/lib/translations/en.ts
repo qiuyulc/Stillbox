@@ -256,6 +256,7 @@ const entries = `
 全部文件|All Files
 暂时无法读取仓库|Could not read the vault
 正在读取仓库|Loading vault
+读取仓库超时，请重试。|Reading the vault timed out. Please try again.
 重试|Retry
 保险箱已锁定|Vault Locked
 欢迎回来|Welcome Back

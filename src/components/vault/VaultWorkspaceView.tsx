@@ -63,7 +63,7 @@ export function VaultWorkspaceView({
         <Panel id="files" defaultSize={preview ? '54%' : '100%'} minSize="300px">
           <VaultFileList entries={files.visibleEntries} selectedEntries={files.selectedEntries} breadcrumbs={files.breadcrumbs}
             sort={files.sort} sortBy={files.sortBy} resetSort={files.resetSort} search={files.search} setSearch={files.setSearch}
-            select={files.select} anchorRow={files.anchorRow} selectRow={files.selectRow} selectAll={files.selectAll}
+            select={files.select} selectRow={files.selectRow} selectAll={files.selectAll}
             clearSelection={files.clearSelection} batchMode={batchMode} finishBatch={finishBatch}
             showInfo={files.showInfo} navigate={files.navigateFolder}
             moveSelection={() => onMove(files.selectedEntries)} deleteSelection={() => askDelete(files.selectedEntries)}

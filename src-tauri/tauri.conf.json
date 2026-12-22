@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "Stillbox",
+        "visible": false,
         "dragDropEnabled": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

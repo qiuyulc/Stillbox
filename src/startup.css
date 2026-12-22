@@ -1,0 +1,39 @@
+/* Paint the loading surface before the application entry point runs. */
+:root {
+  color-scheme: dark;
+  --startup-background: #1d1e21;
+  --startup-accent: #8fb5de;
+  background-color: var(--canvas, var(--startup-background));
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --startup-background: #f1f2f4;
+    --startup-accent: #315e8f;
+  }
+}
+body { margin: 0; }
+.startup-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+.startup-shell h2 { margin: 0; font-size: 14px; }
+.startup-spinner {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border: 2px solid color-mix(in srgb, var(--accent, var(--startup-accent)) 25%, transparent);
+  border-top-color: var(--accent, var(--startup-accent));
+  border-radius: 50%;
+  animation: startup-spin .8s linear infinite;
+}
+@keyframes startup-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .startup-spinner { animation: none; }
+}

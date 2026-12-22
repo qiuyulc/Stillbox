@@ -20,7 +20,7 @@ async function loadPreferences(): Promise<AppPreferences> {
 export function useAppPreferences() {
   const [bindings, setBindings] = useState(() => readLegacyShortcuts() ?? defaultShortcuts)
   const [language, setLanguage] = useState<LanguagePreference>('system')
-  const [theme, setTheme] = useState<AppTheme>('dark')
+  const [theme, setTheme] = useState<AppTheme>(() => window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
   const [focusLock, setFocusLock] = useState<FocusLockDelay>('30s')
   useLayoutEffect(() => {
     const root = document.documentElement

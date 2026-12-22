@@ -30,6 +30,21 @@ fn main() {
             focus_lock::observe(app.handle());
             Ok(())
         })
+        .on_page_load(|webview, page| {
+            // WKWebView on macOS does not support a configured webview background.
+            // Reveal both cold launches and Dock reopens after the styled page loads.
+            let window = webview.window();
+            if webview.label() == "main"
+                && matches!(page.event(), tauri::webview::PageLoadEvent::Finished)
+                && window.is_visible().is_ok_and(|visible| !visible)
+            {
+                if let Err(error) = window.show() {
+                    eprintln!("无法显示 Stillbox 窗口：{error}");
+                } else {
+                    let _ = window.set_focus();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             app_preferences::get_app_preferences,
             app_preferences::save_app_preferences,

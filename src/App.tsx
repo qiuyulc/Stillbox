@@ -21,6 +21,21 @@ const pageFor = {
   vault: '/vault',
 } as const
 
+// Only the read-only startup query can time out and be retried.
+async function loadStartupState(): Promise<VaultState> {
+  let timeout: number | undefined
+  try {
+    return await Promise.race([
+      vaultApi.state(),
+      new Promise<never>((_, reject) => {
+        timeout = window.setTimeout(() => reject(new Error('读取仓库超时，请重试。')), 10_000)
+      }),
+    ])
+  } finally {
+    window.clearTimeout(timeout)
+  }
+}
+
 export default function App() {
   const preferences = useAppPreferences()
   return <I18nProvider preference={preferences.language}>
@@ -72,7 +87,7 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
     return () => { disposed = true; void subscription.then(unlisten => unlisten?.()) }
   }, [])
 
-  useEffect(() => { void runSessionAction(vaultApi.state) }, [runSessionAction])
+  useEffect(() => { void runSessionAction(loadStartupState) }, [runSessionAction])
 
   function clearError() {
     setError('')
@@ -89,7 +104,7 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
     return true
   }
 
-  if (!state) return <LoadingPage error={error} onRetry={() => { void runSessionAction(vaultApi.state) }} />
+  if (!state) return <LoadingPage error={error} onRetry={() => { void runSessionAction(loadStartupState) }} />
 
   // Routes describe the screen, never grant access. Only a fresh backend
   // snapshot with an unlocked session may mount the workspace.
