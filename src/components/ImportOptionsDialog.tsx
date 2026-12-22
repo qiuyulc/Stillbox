@@ -1,10 +1,11 @@
 import { useI18n } from '../lib/i18n'
-import { Copy, FolderLock, Trash2 } from 'lucide-react'
+import { Check, Copy, FolderLock, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { TransferProgress } from './TransferProgress'
+import type { ImportReceipt } from '../hooks/useVaultTransfers'
 import type { TransferUpdate } from '../lib/vault-api'
 
 export function ImportOptionsDialog({ count, target, progress, onClose, onConfirm }: {
@@ -12,7 +13,7 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
   target: string
   progress: TransferUpdate | null
   onClose: () => void
-  onConfirm: (moveOriginals: boolean) => Promise<void>
+  onConfirm: (moveOriginals: boolean) => Promise<ImportReceipt>
 }) {
   const { t, message } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -20,6 +21,7 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
   const title = useId()
   const [move, setMove] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [receipt, setReceipt] = useState<ImportReceipt | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -30,13 +32,12 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current) return
+    if (pending.current || receipt) return
     pending.current = true
     setBusy(true)
     setError('')
     try {
-      await onConfirm(move)
-      onClose()
+      setReceipt(await onConfirm(move))
     } catch (cause) {
       setError(typeof cause === 'string' ? cause : t("无法确认操作结果，请检查原件和仓库后再重试。"))
     } finally {
@@ -45,9 +46,26 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
     }
   }
 
+  useEffect(() => {
+    if (receipt) dialog.current?.querySelector<HTMLButtonElement>('.import-receipt-done')?.focus()
+  }, [receipt])
+
   return <dialog ref={dialog} className="recovery-key-dialog import-options-dialog" aria-labelledby={title}
     onCancel={event => { event.preventDefault(); if (!pending.current) onClose() }}>
-    <form onSubmit={submit}>
+    {receipt ? <>
+      <header className="recovery-key-header">
+        <Check size={19} aria-hidden="true" />
+        <h2 id={title}>{t("锁入完成")}</h2>
+      </header>
+      <div className="recovery-key-body import-receipt">
+        <p role="status">{message(receipt.status)}</p>
+        {receipt.warning && <p className="error" role="alert">{message(receipt.warning)}</p>}
+        {move && <small>{t("废纸篓里的原件不受保险箱保护。")}</small>}
+      </div>
+      <footer className="recovery-key-footer">
+        <Button variant="vault" className="primary import-receipt-done" onClick={onClose}>{t("完成")}</Button>
+      </footer>
+    </> : <form onSubmit={submit}>
       <header className="recovery-key-header">
         <FolderLock size={19} aria-hidden="true" />
         <h2 id={title}>{t("锁入 {0} 项", count)}</h2>
@@ -75,6 +93,6 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
         <Button variant="vault" disabled={busy} onClick={onClose}>{t("取消")}</Button>
         <Button variant="vault" type="submit" className="primary" disabled={busy}>{busy ? t("正在锁入并校验…") : move ? t("锁入并移走原件") : t("锁入并保留原件")}</Button>
       </footer>
-    </form>
+    </form>}
   </dialog>
 }

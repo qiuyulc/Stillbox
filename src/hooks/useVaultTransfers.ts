@@ -5,6 +5,7 @@ import { errorMessage, vaultApi } from '../lib/vault-api'
 import type { Entry, FolderId, TransferUpdate, VaultState } from '../lib/vault-api'
 
 export type ImportKind = 'files' | 'folder'
+export type ImportReceipt = { status: string; warning: string }
 type ImportPlan = { paths: string[]; parent: FolderId; target: string; repository: string; privateView: boolean }
 
 type TransferOptions = {
@@ -62,8 +63,8 @@ export function useVaultTransfers({
     }
   }
 
-  async function importPlan(moveOriginals: boolean) {
-    if (!plan || pending.current) return
+  async function importPlan(moveOriginals: boolean): Promise<ImportReceipt> {
+    if (!plan || pending.current) throw t("已有操作正在进行，请稍后重试。")
     pending.current = true
     setBusy(true)
     setError('')
@@ -71,6 +72,7 @@ export function useVaultTransfers({
     try {
       const next = await vaultApi.import(plan.paths, plan.parent, moveOriginals, plan.repository, plan.privateView, report)
       if (alive.current) onState(next)
+      return { status: next.status, warning: next.error }
     } finally {
       pending.current = false
       if (alive.current) { setBusy(false); setProgress(null) }

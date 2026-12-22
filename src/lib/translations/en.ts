@@ -47,6 +47,8 @@ const entries = `
 无法确认操作结果，请检查原件和仓库后再重试。|Could not verify the result. Check the original files and the vault before retrying.
 锁入 {0} 项|Import items ({0})
 目标位置：|Destination:
+锁入完成|Import complete
+废纸篓里的原件不受保险箱保护。|Originals in Trash are not protected by the vault.
 如何处理原件？|What should happen to the originals?
 保留原件|Keep originals
 只在保险箱内创建加密副本。|Create encrypted copies in the vault only.
