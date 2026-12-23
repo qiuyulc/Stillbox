@@ -23,13 +23,17 @@ export function Envelope({ zh }: { zh: boolean }) {
         const progress = Number(getComputedStyle(node).getPropertyValue('--progress'))
         node.dataset.override = progress > .5 ? 'open' : 'closed'
       }}>
-      <span className="packet" aria-hidden="true">
-        <span className="flap"><span /></span>
-        <span className="insert"><img src="./coast.webp" width="1536" height="1024" alt="" draggable="false"/></span>
-        <span className="pocket" />
-        <span className="address"><b>STILLBOX</b><span>№ 0724</span></span>
-        <span className="postmark">PRIVATE</span>
-      </span>
+      <PhotoEnvelope />
     </button>
   </section>
+}
+
+export function PhotoEnvelope() {
+  return <span className="packet" aria-hidden="true">
+    <span className="flap"><span /></span>
+    <span className="insert"><img src="./coast.webp" width="1536" height="1024" alt="" draggable="false"/></span>
+    <span className="pocket" />
+    <span className="address"><b>STILLBOX</b><span>№ 0724</span></span>
+    <span className="postmark">PRIVATE</span>
+  </span>
 }

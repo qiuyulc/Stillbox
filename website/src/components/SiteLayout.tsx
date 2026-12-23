@@ -16,7 +16,6 @@ export function Header({ lang, isGuide }: { lang: Locale; isGuide: boolean }) {
         <a className="brand" href={home}><img src="./site-icon.png" width="35" height="35" alt="" />Stillbox</a>
         <a className="demo-link" href={prefix + '#try'}>{zh ? '功能演示' : 'Demo'}</a>
         <a href={guide} aria-current={isGuide ? 'page' : undefined}>{zh ? '使用指南' : 'Guide'}</a>
-        <a href={prefix + '#faq'}>{zh ? '常见问题' : 'FAQ'}</a>
         <a href={github} aria-label="GitHub"><Icon name="github" size={18} /><span>GitHub</span></a>
         <a className="language" href={other} lang={zh ? 'en' : 'zh-CN'} hrefLang={zh ? 'en' : 'zh-CN'}>
           <Icon name="globe" size={16} />{zh ? 'EN' : '中文'}

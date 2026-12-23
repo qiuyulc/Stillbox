@@ -58,15 +58,6 @@
   position: absolute; pointer-events: none; overflow: visible;
 }
 .focus-ring path { fill: none; stroke: #ff6330; stroke-width: 2.2; stroke-linecap: round; vector-effect: non-scaling-stroke }
-.photo-preview {
-  position: absolute; inset: 0; background: #080809ad; border-radius: inherit;
-  display: grid; place-content: center; justify-items: center;
-}
-.photo-preview span {
-  width: 100%; background: #29292b; text-align: center; padding: .9cqw;
-  font: 1.6cqw/1.45 ui-monospace, monospace; border-radius: 1.3cqw 1.3cqw 0 0;
-}
-.photo-preview img { width: 71cqw; border-radius: 0 0 1.3cqw 1.3cqw; box-shadow: 0 15px 28px #0006 }
 .tour .guide-link { color: var(--silver); font-size: 14px; margin-top: 16px }
 [data-page="home"] .tour .guide-link:hover { color: var(--lamp) }
 .film-counter { color: var(--silver); margin-top: 16px }
@@ -89,7 +80,7 @@ html:has(.image-dialog[open]) { overflow: hidden }
   .tour-tabs button, .tour-toggle, .film-counter button { transition: color .25s, border-color .25s, background-color .25s }
   .tour-tabs i { position: absolute; bottom: -1px; left: 0; height: 3px; width: 100%; transform-origin: left; background: var(--lamp); animation: advance linear forwards }
   .focus-ring path { stroke-dasharray: 1; animation: circle-word .5s .08s ease-out backwards }
-  .tour-caption p[aria-hidden="false"], .photo-preview { animation: develop .35s var(--ease) }
+  .tour-caption p[aria-hidden="false"] { animation: develop .35s var(--ease) }
   @keyframes advance { from { transform: scaleX(0) } }
   @keyframes develop { from { opacity: .2; transform: translateY(5px) } }
 }

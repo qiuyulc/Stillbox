@@ -3,8 +3,8 @@ import type { Locale } from '../types'
 import { Icon } from './Icons'
 import { github } from './SiteLayout'
 
-const release = github + '/releases/tag/v0.1.5'
-const download = github + '/releases/download/v0.1.5/Stillbox_0.1.5_aarch64.dmg'
+export const release = github + '/releases/tag/v0.1.5'
+export const download = github + '/releases/download/v0.1.5/Stillbox_0.1.5_aarch64.dmg'
 
 export function HomeHero({ lang, onPlay }: { lang: Locale; onPlay: () => void }) {
   const zh = lang === 'zh-CN'
@@ -59,6 +59,10 @@ export function DownloadActions({ zh, onPlay }: { zh: boolean; onPlay?: () => vo
     <p className="compatibility">
       <a href={release}>{zh ? 'v0.1.5 预发行版' : 'v0.1.5 pre-release'}</a>
       {' · '}{zh ? '仅限 Apple 芯片 · 未经 Apple 公证' : 'Apple silicon only · Not notarized by Apple'}
+      {' · '}
+      <a className="install-help" href={zh ? './guide.html#first-open' : './guide-en.html#first-open'}>
+        {zh ? '首次打开遇到提示？' : 'Blocked on first launch?'}
+      </a>
     </p>
   </>
 }

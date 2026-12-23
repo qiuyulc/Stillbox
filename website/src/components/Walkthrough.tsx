@@ -81,12 +81,7 @@ export function Walkthrough({ lang, data, autoPlay }: Props) {
 
   const screen = <span className="demo-frame">
     <img src={current.src} alt={current.alt} width="2200" height="1380"/>
-    {current.target === null
-      ? <span className="photo-preview" aria-hidden="true">
-          <span>IMG_0724.JPG</span>
-          <img src="./coast.webp" width="1536" height="1024" alt=""/>
-        </span>
-      : <svg key={active} className="focus-ring" aria-hidden="true" viewBox="0 0 122 60" preserveAspectRatio="none"
+    {current.target && <svg key={active} className="focus-ring" aria-hidden="true" viewBox="0 0 122 60" preserveAspectRatio="none"
           style={{ left: current.target[0] + '%', top: current.target[1] + '%', width: current.target[2] + '%' }}>
           <path pathLength="1" d="M91 10C64-1 8 6 4 31S72 60 103 45C135 30 108 4 64 6"/>
         </svg>}
@@ -120,8 +115,8 @@ export function Walkthrough({ lang, data, autoPlay }: Props) {
             <span className="zoom-icon"><Icon name="zoom" size={17} /></span>
           </button>
         </div>
-        <a className="text-link guide-link" href={zh ? './guide.html' : './guide-en.html'}>
-          {zh ? '查看完整使用指南' : 'Read the full user guide'}<Icon name="arrow" size={16} />
+        <a className="text-link guide-link" href={(zh ? './guide.html' : './guide-en.html') + '#' + current.section}>
+          {zh ? '查看这一步的使用指南' : 'Read the guide for this step'}<Icon name="arrow" size={16} />
         </a>
         <div className="film-counter">
           <span>STILLBOX　▸　{number(active + 1)} / {number(total)}</span>
