@@ -19,6 +19,7 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
   const dialog = useRef<HTMLDialogElement>(null)
   const pending = useRef(false)
   const title = useId()
+  const originalsLabel = useId()
   const [move, setMove] = useState(false)
   const [busy, setBusy] = useState(false)
   const [receipt, setReceipt] = useState<ImportReceipt | null>(null)
@@ -72,8 +73,8 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
       </header>
       <div className="recovery-key-body">
         <p className="import-destination">{t("目标位置：")}<strong title={target}>{target}</strong></p>
-        <fieldset className="import-options" disabled={busy}>
-          <legend>{t("如何处理原件？")}</legend>
+        <p id={originalsLabel} className="import-options-title">{t("如何处理原件？")}</p>
+        <fieldset className="import-options" aria-labelledby={originalsLabel} disabled={busy}>
           <label>
             <Input className="import-option-radio" type="radio" name="originals" value="keep" checked={!move} onChange={() => setMove(false)} />
             <Copy size={17} aria-hidden="true" />
