@@ -1,0 +1,151 @@
+@import "./print.css";
+#root[data-page="home"] {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.84' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath d='M0 0h160v160H0z' filter='url(%23n)'/%3E%3C/svg%3E");
+  --max: 1024px;
+  --header: 76px;
+  --ink: #1c1c1a;
+  --muted: #635f5a;
+  --line: #d5d1c7;
+  --accent: #ee4b23;
+  --link: #b43411;
+  --ease: cubic-bezier(.2,.75,.25,1);
+  background: #f7f5ee;
+  color: var(--ink);
+  isolation: isolate;
+  position: relative;
+}
+[data-page="home"]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  opacity: .058;
+  pointer-events: none;
+  background-image: var(--grain);
+}
+[data-page="home"] h2 { font-size: clamp(26px, 2.5vw, 30px) }
+[data-page="home"] .nav { min-height: var(--header); border-bottom: 1px solid var(--line) }
+[data-page="home"] .nav .brand { font-size: 23px; letter-spacing: -.055em }
+[data-page="home"] .brand img { width: 32px; filter: grayscale(1) contrast(1.3) }
+[data-page="home"] .nav a:hover, [data-page="home"] .text-link:hover { color: var(--link) }
+.hero { overflow: clip }
+.hero-main {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  align-items: center;
+  padding-block: clamp(64px, 9vh, 95px) clamp(80px, 11vh, 112px);
+}
+.edition {
+  display: inline-flex; align-items: center; gap: 9px;
+  font: 550 13px/1.6 ui-monospace, Menlo, monospace;
+  color: #494740;
+  white-space: pre;
+}
+.edition::before {
+  content: '';
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent);
+}
+.hero h1 { font-size: clamp(45px, 4.5vw, 60px); line-height: 1.22; letter-spacing: -.055em; font-weight: 720; margin-top: 15px }
+.hero h1:lang(en) { font-size: clamp(44px, 4.4vw, 60px); line-height: 1.1; letter-spacing: -.065em }
+.hero em { position: relative; font-style: normal; display: inline-block; margin-inline: .17em }
+.hero em:lang(en) { margin-inline: .08em .16em }
+.hero em svg {
+  position: absolute;
+  top: -9%; left: -13%;
+  width: 126%; height: 121%;
+  color: var(--accent);
+  fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round;
+  pointer-events: none;
+  transform: rotate(-3deg);
+}
+.hero em:lang(en) svg { top: 3%; height: 119% }
+.description { margin-top: 24px; font-size: 16px; line-height: 1.8; color: #56534d }
+.description:lang(en) { max-width: 25em; line-height: 1.62 }
+.hero-actions { display: flex; align-items: center; gap: 24px; margin-top: 26px }
+.hero-actions a {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px; min-height: 46px;
+  font-size: 15px; font-weight: 580; text-decoration: none;
+}
+.download {
+  padding-inline: 21px;
+  background: var(--ink); color: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 7px #1f100615;
+}
+.download:hover { color: white; background: #38342e }
+.watch { color: var(--ink) }
+.watch:hover { color: var(--link) }
+.compatibility { font-size: 12px; color: #716c64; margin-top: 14px; text-wrap: balance }
+.compatibility a { color: inherit; text-decoration: none }
+.compatibility a:hover { text-decoration: underline }
+
+.benefits { display: grid; grid-template-columns: repeat(4, 1fr); list-style: none; padding: 28px 0; margin-block: 0; border-block: 1px solid var(--line) }
+.benefits li { display: flex; align-items: center; justify-content: center; gap: 15px; padding-inline: 8px }
+.benefits li + li { border-left: 1px dashed #c7c3ba }
+.benefits span { display: grid; place-items: center; color: var(--accent); flex-shrink: 0 }
+.benefits svg { width: 29px; height: 29px; stroke-width: 1.6 }
+.benefits strong { font-size: 16px; font-weight: 620 }
+.benefits p { font-size: 13px; margin-top: 2px; color: var(--muted) }
+.benefits:lang(en) p { font-size: 13px }
+
+
+@media (max-width: 1130px) {
+  .hero-main { grid-template-columns: 50% 50% }
+  .description { font-size: 15px }
+  .benefits p, .benefits:lang(en) p { font-size: 12px }
+}
+@media (max-width: 930px) {
+  .download { padding-inline: 16px }
+  .hero-actions { gap: 18px }
+  .description { font-size: 15px; max-width: 22em }
+  .benefits { grid-template-columns: 1fr 1fr; gap: 26px 0; padding: 28px 0 }
+  .benefits li { justify-content: start; padding-left: 12% }
+  .benefits li:nth-child(odd) { border-left: 0 }
+  .benefits p, .benefits:lang(en) p { font-size: 13px }
+}
+@media (max-width: 760px) {
+  #root[data-page="home"] { --header: 64px }
+  [data-page="home"] .nav { font-size: 13px }
+  [data-page="home"] .nav .brand { font-size: 20px }
+  [data-page="home"] .brand img { width: 31px }
+  .hero-main { grid-template-columns: 1fr; padding-block: 30px 42px; text-align: center; gap: 54px }
+  .intro { min-width: 0 }
+  .hero h1 { margin-top: 17px; font-size: clamp(36px, 10.5vw, 47px); padding-left: .55em }
+  .hero h1:lang(en) { font-size: clamp(35px, 10.5vw, 47px); padding-left: 0 }
+  .description { margin: 15px auto 0; max-width: 100%; text-wrap: balance; line-height: 1.7 }
+  .hero-actions { justify-content: center; margin-top: 22px }
+  .hero-actions a { min-height: 44px; font-size: 14px }
+  .edition { font-size: 12px }
+  .compatibility { font-size: 11px; margin-top: 13px }
+}
+@media (max-width: 560px) {
+  .description:lang(zh-CN) { font-size: clamp(13px, 3.7vw, 16px) }
+  .benefits { gap: 22px 10px; padding-block: 25px }
+  .benefits li { padding: 0; flex-direction: column; text-align: center; gap: 8px }
+  .benefits li + li { border: 0 }
+  .benefits p, .benefits:lang(en) p { margin-top: 0; font-size: 12px }
+}
+@media (max-width: 370px) {
+  [data-page="home"] .nav { gap: 10px; font-size: 12px }
+  [data-page="home"] .nav .brand { font-size: 17px }
+  [data-page="home"] .brand img { width: 25px }
+  .hero-actions a { font-size: 13px; gap: 5px }
+  .download { padding-inline: 12px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intro > *, .benefits { animation: arrive .75s var(--ease) backwards }
+  .hero h1 { animation-delay: .07s }
+  .description { animation-delay: .14s }
+  .hero-actions { animation-delay: .21s }
+  .compatibility { animation-delay: .28s }
+  .benefits { animation-delay: .38s }
+  .hero em path { stroke-dasharray: 1; animation: circle-word .65s .46s ease-out backwards }
+  .hero-actions a, .benefits span { transition: transform .3s var(--ease), background-color .25s, box-shadow .25s, color .25s }
+  .hero-actions a:hover { transform: translateY(-3px) }
+  .hero-actions a:active { transform: scale(.96) }
+  .benefits li:hover span { transform: translateY(-4px) rotate(-7deg) }
+  @keyframes arrive { from { opacity: 0; transform: translateY(16px) } }
+  @keyframes circle-word { from { stroke-dashoffset: 1 } }
+}

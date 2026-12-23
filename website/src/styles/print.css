@@ -1,0 +1,133 @@
+/* Keep the physical print separate from the moving exposure boundary. */
+.print-stack {
+  width: 89%;
+  justify-self: center;
+  position: relative;
+  margin: 0 0 30px 4%;
+  isolation: isolate;
+  user-select: none;
+}
+.negative, .print, .print-stack::before {
+  border-radius: 3px;
+  box-shadow: 0 15px 30px -13px #24190338, 0 3px 7px #331e0a24;
+}
+.negative {
+  position: absolute;
+  inset: 3% 1% 1% 0;
+  background: #262322;
+  transform: rotate(-8deg);
+  color: #ffac55;
+  padding: 6.5% 3%;
+  font: 9px/1 ui-monospace, monospace;
+  letter-spacing: .12em;
+  text-align: right;
+}
+.negative::before, .negative::after {
+  content: '';
+  position: absolute;
+  inset: 2.4% 1.6% auto;
+  height: 3%;
+  background: repeating-linear-gradient(90deg,#f5f1e9 0 2%,transparent 2% 4.3%);
+}
+.negative::after { top: auto; bottom: 2.4% }
+.print-stack::before {
+  position: absolute;
+  content: '';
+  inset: 0;
+  transform: rotate(-2.2deg) translate(-1%,1%);
+  background: #fffdf8;
+}
+.print {
+  position: relative;
+  background: #fffefb;
+  padding: 2.6% 2.6% 0;
+  transform: rotate(3deg);
+}
+@property --reveal {
+  syntax: '<percentage>';
+  initial-value: 61%;
+  inherits: true;
+}
+.photograph { position: relative; aspect-ratio: 3/2; background: #282424 }
+.photograph canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  background-color: #211f1e;
+  clip-path: inset(0 0 0 var(--reveal));
+}
+.scanner {
+  position: absolute;
+  inset: 0 auto 0 var(--reveal);
+  width: 2px;
+  translate: -50% 0;
+  background: white;
+  box-shadow: 0 0 12px #290f0544;
+}
+.grip {
+  display: grid; place-items: center;
+  position: absolute; top: 50%; left: 50%;
+  translate: -50% -50%;
+  width: 48px; aspect-ratio: 1;
+  border-radius: 50%;
+  color: #1c1b19;
+  background: #fffefa;
+  box-shadow: 0 2px 12px #22191144;
+}
+.photograph input {
+  position: absolute;
+  appearance: none;
+  inset: 0 -24px;
+  width: calc(100% + 48px);
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
+  margin: 0;
+  touch-action: pan-y;
+}
+.photograph input::-webkit-slider-thumb { appearance: none; width: 48px; height: 48px }
+.photograph input::-moz-range-thumb { width: 48px; height: 48px; border: 0 }
+.photograph:has(:focus-visible) .grip { outline: 3px solid #101010; outline-offset: 3px }
+.print-caption {
+  display: flex; justify-content: space-between; align-items: center;
+  min-height: 44px;
+}
+.file-name { font: 550 12px ui-monospace, Menlo, monospace; letter-spacing: .08em; color: #4a4841 }
+.print button { display: flex; align-items: center; gap: 6px; min-height: 42px; font-size: 13px; font-weight: 600 }
+.print button:hover, .print button svg { color: var(--link) }
+.annotation {
+  position: absolute;
+  top: calc(100% + 24px); left: 50%;
+  display: flex; align-items: end;
+  transform: translateX(-27%) rotate(-3deg);
+  color: #6a6158;
+  font-size: 13px; white-space: nowrap;
+}
+.annotation svg { color: var(--accent); margin: 0 7px 5px 0 }
+@media (max-width: 930px) {
+  .print-stack { width: 92%; margin-left: 0 }
+  .annotation { transform: translateX(-47%) rotate(-3deg) }
+}
+@media (max-width: 760px) {
+  .print-stack { width: min(92%, 400px); margin-bottom: 42px }
+  .print-caption, .print button { min-height: 38px }
+  .file-name, .print button { font-size: 11px }
+  .grip { width: 40px }
+  .grip svg { width: 31px }
+  .annotation { top: calc(100% + 14px); font-size: 12px }
+  .annotation svg { width: 36px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .negative { animation: spread .95s .18s var(--ease) backwards }
+  .print { animation: develop .8s var(--ease) backwards }
+  .photograph[data-intro=true] { animation: sweep 1.65s .35s var(--ease) backwards }
+  .photograph[data-intro=false][data-dragging=false]:not(:has(:focus-visible)) { transition: --reveal .65s var(--ease) }
+  .grip { transition: transform .25s var(--ease) }
+  .photograph:hover .grip { transform: scale(1.08) }
+  .photograph[data-dragging=true] .grip { transform: scale(.94) }
+  .annotation { animation: note-in .5s 1.1s backwards }
+  @keyframes note-in { from { opacity: 0 } }
+  @keyframes sweep { from { --reveal: 98% } 58% { --reveal: 43% } }
+  @keyframes spread { from { transform: rotate(1deg) } }
+  @keyframes develop { from { transform: translateY(-22px) rotate(-3deg); opacity: 0 } }
+}

@@ -1,0 +1,135 @@
+.darkroom {
+  background: #191817; color: #faf7ef; position: relative;
+  --lamp: #ff7549;
+  --silver: #bcb8b2;
+  --edge: #ffffff2b;
+}
+.darkroom-panel {
+  position: relative;
+  padding-block: clamp(58px, 8vw, 104px);
+  background: radial-gradient(ellipse at 81% 44%, #ab3d202e, transparent 48%);
+  display: grid; align-items: center;
+}
+.darkroom-panel::before, .darkroom-panel::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 9px; height: 6px;
+  background: repeating-linear-gradient(90deg, transparent 0 14px, #faf7ef1a 14px 26px);
+}
+.darkroom-panel::after { top: auto; bottom: 9px }
+.tour {
+  display: grid; align-items: center; grid-template-columns: 26% 1fr;
+  column-gap: 7%; grid-template-rows: auto 1fr auto auto;
+}
+.tour header, .film-counter, .dialog-bar {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.tour header { grid-column: 1 / -1; margin-bottom: clamp(25px, 4.5vh, 48px) }
+.tour-toggle, .film-counter button, .zoom-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--edge); border-radius: 100px;
+}
+.tour-toggle { gap: 7px; font-size: 13px; padding: 7px 14px; white-space: nowrap }
+.tour-toggle svg { color: var(--lamp) }
+.tour-tabs { align-self: end }
+.tour-tabs button {
+  display: flex; align-items: center; gap: 16px; position: relative; width: 100%;
+  border-bottom: 1px solid var(--edge); text-align: left; color: var(--silver); font-weight: 560;
+  padding-block: clamp(12px, 1.45vw, 18px); line-height: 1.3; font-size: 18px;
+}
+.tour-tabs button span, .film-counter span { font: 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .055em }
+.tour-tabs button[aria-selected="true"], .tour-tabs button:hover { color: white }
+.tour-tabs button[aria-selected="true"] { border-color: var(--lamp) }
+.tour-tabs button[aria-selected="true"] span { color: var(--lamp) }
+.tour-caption { display: contents }
+/* All captions occupy one grid cell so the longest one sets the height. */
+.tour-caption p { grid-column: 1; grid-row: 3; color: #d4cfc8; font-size: 14px; line-height: 1.75; margin-top: 21px; min-height: 5.25em }
+.tour-caption p[aria-hidden="true"] { visibility: hidden }
+.tour-caption p:lang(en) { line-height: 1.6 }
+.screen-image {
+  grid-column: 2; grid-row: 2 / 4; min-width: 0; position: relative; cursor: zoom-in;
+  border-radius: 12px; box-shadow: 0 22px 50px #0006, 0 0 0 1px #fffbef42;
+}
+.demo-frame { display: block; position: relative; border-radius: inherit; container-type: inline-size }
+.demo-frame > img { width: 100%; border-radius: inherit }
+.zoom-icon {
+  position: absolute; bottom: 4%; right: 2.5%; background: #1a1917ce; width: 34px; height: 34px;
+}
+.focus-ring {
+  height: 11%; transform: translate(-50%,-50%) rotate(-6deg);
+  position: absolute; pointer-events: none; overflow: visible;
+}
+.focus-ring path { fill: none; stroke: #ff6330; stroke-width: 2.2; stroke-linecap: round; vector-effect: non-scaling-stroke }
+.photo-preview {
+  position: absolute; inset: 0; background: #080809ad; border-radius: inherit;
+  display: grid; place-content: center; justify-items: center;
+}
+.photo-preview span {
+  width: 100%; background: #29292b; text-align: center; padding: .9cqw;
+  font: 1.6cqw/1.45 ui-monospace, monospace; border-radius: 1.3cqw 1.3cqw 0 0;
+}
+.photo-preview img { width: 71cqw; border-radius: 0 0 1.3cqw 1.3cqw; box-shadow: 0 15px 28px #0006 }
+.tour .guide-link { color: var(--silver); font-size: 14px; margin-top: 16px }
+[data-page="home"] .tour .guide-link:hover { color: var(--lamp) }
+.film-counter { color: var(--silver); margin-top: 16px }
+.film-counter span { font-size: 11px }
+.film-counter button { height: 36px; width: 36px; margin-left: 10px }
+.film-counter button:first-child svg { transform: rotate(180deg) }
+.tour-toggle:hover, .film-counter button:hover, .screen-image:hover .zoom-icon { background: #49413a; color: white }
+.image-dialog {
+  width: min(94vw, calc((95dvh - 56px) * 1.594), 1440px); max-width: none; max-height: 96dvh;
+  padding: 0; border: 1px solid var(--edge); border-radius: 13px; color: white; background: #222224;
+}
+.image-dialog::backdrop { background: #100f0edb }
+.enlarged-view { overflow-x: auto; overscroll-behavior-inline: contain }
+.enlarged-view .demo-frame { min-width: min(780px, calc((95dvh - 66px) * 1.594)) }
+html:has(.image-dialog[open]) { overflow: hidden }
+.dialog-bar { height: 50px; padding-inline: 18px; font-size: 14px }
+.dialog-bar button span { font-size: 18px; vertical-align: -1px }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-tabs button, .tour-toggle, .film-counter button { transition: color .25s, border-color .25s, background-color .25s }
+  .tour-tabs i { position: absolute; bottom: -1px; left: 0; height: 3px; width: 100%; transform-origin: left; background: var(--lamp); animation: advance linear forwards }
+  .focus-ring path { stroke-dasharray: 1; animation: circle-word .5s .08s ease-out backwards }
+  .tour-caption p[aria-hidden="false"], .photo-preview { animation: develop .35s var(--ease) }
+  @keyframes advance { from { transform: scaleX(0) } }
+  @keyframes develop { from { opacity: .2; transform: translateY(5px) } }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 901px) and (min-height: 690px) {
+  /* Keep the entire track inside the sticky panel's containing block. */
+  .darkroom { min-height: 212svh }
+  .darkroom-panel { position: sticky; top: 0; min-height: 100svh; padding-block: 34px }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .darkroom {
+      animation: darken linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 48%;
+    }
+    .screen-image {
+      animation: expose linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 65%;
+    }
+    @keyframes darken { from { background-color: #514035 } to { background-color: #191817 } }
+    @keyframes expose { from { opacity: .35; translate: 0 22px } to { opacity: 1; translate: 0 0 } }
+  }
+}
+@media (max-width: 900px) {
+  .tour { grid-template-columns: 1fr auto; column-gap: 0; max-width: 660px }
+  .tour-tabs { grid-column: 1 / -1; display: flex; margin-bottom: 22px }
+  .tour-tabs button { justify-content: center; gap: 9px; font-size: 16px }
+  .screen-image { grid-column: 1 / -1; grid-row: 3 }
+  .tour-caption p { grid-column: 1 / -1; grid-row: 4; min-height: 3.5em }
+}
+@media (max-width: 560px) {
+  .tour header { margin-bottom: 14px }
+  [data-page="home"] .tour h2 { font-size: clamp(18px, 5.4vw, 24px) }
+  .tour h2:lang(en) { max-width: 10em }
+  .tour-toggle { font-size: 12px; padding: 6px 9px; gap: 4px }
+  .tour-tabs button { font-size: 14px }
+  .tour-tabs button span, .film-counter span { display: none }
+  .tour-caption p { min-height: 5.25em }
+  .tour .guide-link, .film-counter { margin-top: 6px }
+  .zoom-icon { width: 28px; height: 28px }
+  .screen-image { border-radius: 7px }
+}

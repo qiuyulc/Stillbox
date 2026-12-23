@@ -1,0 +1,146 @@
+.keepsake {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  align-items: center;
+  padding-block: clamp(58px, 6vw, 84px);
+}
+[data-page="home"] .keepsake h2, [data-page="home"] .end-print h2 {
+  font-size: clamp(29px, 3.35vw, 42px);
+  letter-spacing: -.045em;
+  line-height: 1.33;
+}
+.keepsake h2 span { position: relative; white-space: nowrap }
+.keepsake h2 span::after {
+  content: ''; position: absolute; inset: 95% -6% auto; height: .19em;
+  background: var(--accent); transform: rotate(-3deg);
+  clip-path: polygon(0 46%, 36% 11%, 80% 0, 100% 25%, 98% 59%, 66% 49%, 4% 100%);
+}
+.keepsake p { margin-top: 22px; font-size: 16px; line-height: 1.85; max-width: 21em; color: var(--muted) }
+.keepsake p:lang(en) { max-width: 24em; line-height: 1.65 }
+
+/* The photograph tucks behind the pocket before the flap swings forward. */
+@property --progress { syntax: '<number>'; inherits: true; initial-value: 0 }
+.mailer {
+  --progress: var(--scroll, 0);
+  display: block; position: relative; width: 100%; max-width: 540px; aspect-ratio: 1.21;
+  justify-self: center; container-type: inline-size;
+  user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.mailer[data-override="open"] { --progress: 0 }
+.mailer[data-override="closed"] { --progress: 1 }
+.packet {
+  --drop: clamp(0, var(--progress) * 1.65, 1);
+  --fold: clamp(0, (var(--progress) - .57) * 3.4, 1);
+  --inked: clamp(0, (var(--progress) - .88) * 9, 1);
+  --stock: linear-gradient(125deg,#ebc894,#dcac6a 67%,#d09a59);
+  position: absolute; inset: 33% 12% 7%;
+  transform: translateY(calc(-20% * var(--drop))) rotate(-5deg);
+  background: linear-gradient(#b58047,#94602e 35%); border-radius: 1cqw;
+  box-shadow: 0 1px 2px #3d231590, 0 1.4cqw 2cqw -1cqw #3d231557, 0 5cqw 7cqw -3cqw #54290555;
+}
+.flap {
+  position: absolute; inset: 0 0 47%;
+  transform-origin: top; transform: perspective(140cqw) rotateX(calc(178deg * (var(--fold) - 1)));
+  z-index: calc(4 * var(--fold));
+  filter: drop-shadow(0 .4cqw .45cqw #542e1366);
+}
+.flap span {
+  background: linear-gradient(#c08a49 0%, #e5bb7d 3%, #efcd94 98%,#f8deab);
+  display: block; height: 100%; border-radius: 1cqw;
+  clip-path: polygon(0 0,100% 0,100% 7%,56% 96%,53% 99%,50% 100%,47% 99%,44% 96%,0 7%);
+}
+.insert {
+  position: absolute; width: 77%; left: 11%; top: 6%; padding: 2.1% 2.1% 6%;
+  background: #fffdf6; box-shadow: 0 1cqw 2.4cqw #2c130532,0 1px 2px #24100533;
+  transform: translate(0, calc((var(--drop) - 1) * 57%)) rotate(calc((1 - var(--drop)) * 13deg));
+}
+.pocket, .pocket::before, .pocket::after, .packet::after {
+  position: absolute; inset: 0; content: ''; border-radius: inherit;
+}
+.pocket {
+  background: linear-gradient(90deg,#dfb579,#c8904a 45%,#ebc387);
+  clip-path: polygon(0 0, 48% 43%, 52% 43%, 100% 0,100% 100%,0 100%);
+}
+.pocket::before, .pocket::after { clip-path: polygon(0 97%,47% 35%,53% 35%,100% 97%,100% 100%,0 100%) }
+.pocket::before { background: #975a28; transform: translateY(-1px); opacity: .45 }
+.pocket::after { background: var(--stock); box-shadow: inset 0 -2px 3px #623a252b }
+.packet::after, .flap span::before {
+  content: ''; position: absolute; inset: 0; opacity: .43; mix-blend-mode: multiply;
+  background-image: var(--grain); pointer-events: none;
+}
+.address {
+  position: absolute; left: 8%; bottom: 12%; padding: 2.3% 3.4%;
+  text-align: left; background: #f9efd5; color: #493721; box-shadow: 0 1px 2px #63381133;
+  font: 2.1cqw/1.4 ui-monospace, monospace; letter-spacing: .095em; transform: rotate(1deg);
+}
+.address b { display: block; font-size: 2.3cqw }
+.address::after {
+  content: ''; display: block; height: 2.7cqw; margin-top: .7cqw;
+  background: repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px, transparent 5px 6px,currentColor 6px 9px,transparent 9px 13px);
+}
+.postmark {
+  position: absolute; z-index: 5; bottom: 21%; right: 8%;
+  border: .65cqw solid; border-radius: .7cqw; padding: 1% 2%;
+  outline: .24cqw solid; outline-offset: -1.25cqw;
+  font: 900 5.5cqw/1.35 ui-monospace, monospace; letter-spacing: .06em;
+  color: #c62f18; mix-blend-mode: multiply; opacity: var(--inked);
+  transform: rotate(-12deg) scale(calc(1.55 - .55 * var(--inked)));
+  mask-image: var(--grain);
+}
+.privacy { padding-top: clamp(58px, 8vw, 100px) }
+.privacy header, .privacy summary, .end-print figcaption { display: flex; justify-content: space-between; align-items: center }
+.privacy header { padding-bottom: 24px; border-bottom: 2px solid var(--ink) }
+.privacy .text-link { font-size: 14px; color: var(--muted) }
+.privacy-columns { display: grid; grid-template-columns: repeat(3, 1fr); margin: 32px 0 44px }
+.privacy article { padding-inline: clamp(24px,3.2vw,46px) }
+.privacy article:first-child { padding-left: 0 }
+.privacy article:last-child { padding-right: 0 }
+.privacy article + article { border-left: 1px dashed #c7c3ba }
+.sketch { width: 128px; aspect-ratio: 1; background-size: 300% 100%; mix-blend-mode: multiply; margin: -10px 0 9px -10px }
+.privacy h3 { font-size: 19px; line-height: 1.4 }
+.privacy p { color: var(--muted); font-size: 15px; margin-top: 11px; line-height: 1.8 }
+.privacy details { border-top: 1px solid var(--line) }
+.privacy details:last-child { border-bottom: 1px solid var(--line) }
+.privacy summary { cursor: pointer; list-style: none; font-size: 16px; padding: 18px 0; font-weight: 550 }
+.privacy summary::-webkit-details-marker { display: none }
+.privacy summary:hover, .privacy details[open] summary { color: var(--link) }
+.privacy details[open] svg { transform: rotate(45deg) }
+.privacy details p { max-width: 48em; margin: -3px 0 22px }
+.end-print { display: flex; align-items: center; justify-content: center; gap: 10%; padding-block: clamp(80px,10vw,135px) }
+.end-print figure {
+  width: 28%; padding: 1.1% 1.1% 0; background: #fffef9; position: relative; transform: rotate(-7deg);
+  box-shadow: 0 1px 4px #30200929, 0 15px 25px -10px #38251339;
+}
+.end-print figure::before {
+  content: ''; position: absolute; inset: -5% 30% 93%; background: #e7d3a6aa;
+  transform: rotate(12deg); clip-path: polygon(1% 0,100% 0,98% 35%,100% 65%,98% 100%,0 100%,2% 74%,0 47%);
+}
+.end-print figcaption { font: 11px/1 ui-monospace,monospace; height: 46px; color: var(--muted) }
+.end-print figcaption svg { width: 32px; color: var(--accent); transform: rotate(13deg) }
+
+@media (prefers-reduced-motion: no-preference) {
+  .mailer[data-override] { transition: --progress .85s var(--ease) }
+  .privacy summary svg, .sketch, .end-print figure { transition: transform .35s var(--ease) }
+  .privacy article:hover .sketch { transform: translateY(-5px) rotate(-5deg) }
+  .end-print figure:hover { transform: rotate(-3deg) translateY(-5px) }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mailer { --progress: 0 }
+}
+@media (max-width: 760px) {
+  .keepsake { grid-template-columns: 1fr; gap: 30px; text-align: center; padding-block: 54px }
+  .keepsake p { font-size: 15px; margin: 16px auto 0; text-wrap: pretty }
+  .mailer { width: min(100%, 400px) }
+  .privacy-columns { display: block; margin: 0 }
+  .privacy article { padding: 22px 0; display: grid; grid-template-columns: 24% auto; column-gap: 4%; align-items: center }
+  .privacy article + article { border-left: none; border-top: 1px dashed var(--line) }
+  .sketch { grid-row: span 2; width: 100%; margin: 0 }
+  .privacy h3 { font-size: 17px; align-self: end }
+  .privacy p { font-size: 14px; margin-top: 6px; align-self: start }
+  .privacy .text-link { font-size: 12px; gap: 3px }
+  .privacy header { padding-bottom: 18px }
+  .end-print { flex-direction: column; text-align: center; gap: 44px; padding: 74px 0 54px }
+  .end-print figure { width: min(55%,230px); padding: 9px 9px 0 }
+  .end-print figcaption { font-size: 10px; height: 34px }
+  .end-print figcaption svg { height: 20px }
+}
