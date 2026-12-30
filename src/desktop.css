@@ -58,7 +58,6 @@
 .vault-result-location{align-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   border:0;background:none;padding:0;text-align:start;color:var(--soft);font-size:11px;line-height:1.35;cursor:pointer}
 .vault-result-location:not(:disabled):hover{color:var(--ink);text-decoration:underline}
-.vault-result-location:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 .desktop-main>.error{margin:8px 16px}
 
 .desktop-main .desktop-workspace{gap:0;min-height:0;background:var(--desktop-paper)}
@@ -126,7 +125,6 @@
 .file-sort-column .file-sort-indicator{flex:none;visibility:hidden;color:var(--icon-muted)}
 .desktop-file-columns .file-sort-column:hover,.desktop-file-columns .file-sort-column[aria-pressed=true]{background:transparent;color:var(--ink)}
 .file-sort-column[aria-pressed=true] .file-sort-indicator{visibility:visible}
-.desktop-file-columns .file-sort-column:focus-visible{outline:1px solid var(--accent);outline-offset:2px;box-shadow:none}
 .desktop-file-size,.desktop-file-date{text-align:end}
 .desktop-main .desktop-file-date{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 @container (max-width:400px){
@@ -140,7 +138,7 @@
 .desktop-main .list .row{padding-block:0;border-bottom:1px solid var(--line-faint)}
 .desktop-main .list .row.striped{background:var(--desktop-stripe)}
 .desktop-main .list .row:hover,.desktop-main .list .row.sel{background:var(--desktop-active)}
-.desktop-main .list .row:focus-within{box-shadow:inset 2px 0 var(--accent)}
+[data-keyboard-navigation] .desktop-main .list .row:focus-within{box-shadow:inset 2px 0 var(--accent)}
 .desktop-file-name{display:flex;align-items:center;gap:8px;min-width:0}
 .desktop-main .desktop-file-name b{font-size:12px;font-weight:var(--weight-regular)}
 .desktop-file-icon{flex:none;color:var(--icon-muted)}
@@ -328,3 +326,10 @@
 
 .vault-list-pathbar .vault-return-search{display:inline-flex;align-items:center;gap:4px;flex:none;
   margin-inline-start:10px;min-height:25px;padding:2px 6px;font-size:11px;white-space:nowrap}
+
+/* Keep the keyboard cue inside the button, including icon-only buttons in scroll panes. */
+button:focus{outline:none}
+[data-keyboard-navigation] button:focus-visible{box-shadow:inset 0 0 0 1.5px currentColor}
+@media (forced-colors:active){
+  [data-keyboard-navigation] button:focus-visible{outline:2px solid Highlight;outline-offset:-3px}
+}

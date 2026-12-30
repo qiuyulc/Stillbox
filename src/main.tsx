@@ -19,10 +19,24 @@ function preventAccidentalSelection(event: Event) {
   )
   if (!selectable) event.preventDefault()
 }
+// WebKit may treat showModal() and explicit focus() as keyboard focus after a click.
+function keyboardNavigation(event: KeyboardEvent) {
+  if (event.key === 'Tab' || event.key.startsWith('Arrow')) {
+    document.documentElement.dataset.keyboardNavigation = ''
+  }
+}
+function pointerNavigation() {
+  delete document.documentElement.dataset.keyboardNavigation
+}
+document.addEventListener('keydown', keyboardNavigation, true)
+document.addEventListener('pointerdown', pointerNavigation, true)
+
 const preventNativeContextMenu = (event: MouseEvent) => event.preventDefault()
 root.addEventListener('selectstart', preventAccidentalSelection)
 root.addEventListener('contextmenu', preventNativeContextMenu)
 import.meta.hot?.dispose(() => {
+  document.removeEventListener('keydown', keyboardNavigation, true)
+  document.removeEventListener('pointerdown', pointerNavigation, true)
   root.removeEventListener('selectstart', preventAccidentalSelection)
   root.removeEventListener('contextmenu', preventNativeContextMenu)
 })

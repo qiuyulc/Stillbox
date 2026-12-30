@@ -74,8 +74,6 @@ body{overflow:hidden;}
 .move-tree-row.is-selected{background:var(--blue-selected);box-shadow:inset 0 0 0 1px var(--blue-border)}
 .move-tree-row.is-selected:has(button:not(:disabled):hover){background:var(--blue-selected-hover)}
 .move-tree-row .move-tree-expander:is(:hover,:active),.move-tree-row .move-tree-option:is(:hover,:active){background:transparent;border-color:transparent}
-.move-tree-row .move-tree-expander:focus,.move-tree-row .move-tree-option:focus{box-shadow:none}
-.move-tree-row .move-tree-expander:focus-visible,.move-tree-row .move-tree-option:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .move-tree-row.is-selected .move-tree-option{color:var(--blue-ink)}
 .move-tree-expander{color:var(--icon-muted)}
 .move-tree-expander[aria-expanded=true] svg{transform:rotate(90deg)}
@@ -96,7 +94,7 @@ body{overflow:hidden;}
 /* The file list occupies the full work area until a preview is requested. */
 .vault-work-pane{height:100%;min-width:0}
 .row .row-action{display:inline-flex;align-items:center;gap:5px;flex:none;padding:5px 8px;border-color:transparent;background:transparent;color:var(--muted);font-size:11px;white-space:nowrap}
-.row .row-action:hover,.row .row-action:focus-visible{border-color:var(--blue-border);background:var(--blue-wash);color:var(--blue-ink)}
+.row .row-action:hover,[data-keyboard-navigation] .row .row-action:focus-visible{border-color:var(--blue-border);background:var(--blue-wash);color:var(--blue-ink)}
 .viewerHead .viewer-title{display:flex;min-width:0;align-items:center;gap:9px}
 .viewer-title b{flex:none}
 .viewer-title small{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -195,7 +193,7 @@ body{overflow:hidden;}
 .repo-line{display:flex;align-items:center;gap:5px;min-width:0;margin:2px 0 8px}
 .repo-line .repo{flex:1;min-width:0;margin:0}
 .sideBottom .repo-copy{display:grid;place-items:center;flex:none;width:25px;height:25px;padding:0;border-radius:5px;color:var(--icon-muted)}
-.sideBottom .repo-copy:hover,.sideBottom .repo-copy:focus-visible{color:var(--blue-ink);background:var(--blue-hover)}
+.sideBottom .repo-copy:hover,[data-keyboard-navigation] .sideBottom .repo-copy:focus-visible{color:var(--blue-ink);background:var(--blue-hover)}
 .repo-copy-error{margin-top:-7px;color:var(--danger-ink);font-size:11px}
 
 /* Use the same outline icons and alignment across labels and actions. */
@@ -223,7 +221,8 @@ body{overflow:hidden;}
 .import-options label small,.import-options label strong{display:block}
 .import-options label small{color:var(--muted);font-size:11px}
 .import-options .import-option-radio{appearance:auto;-webkit-appearance:auto;accent-color:var(--accent);width:15px;height:15px;flex:none;margin:0;padding:0}
-.import-option-radio:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.import-option-radio:focus{outline:none}
+[data-keyboard-navigation] .import-options label:has(:focus-visible){box-shadow:inset 0 0 0 1px var(--accent)}
 
 .vault-settings-dialog .settings-close{display:grid;place-items:center;margin-left:auto;padding:0;width:30px;height:30px;border-color:transparent;background:transparent}
 .vault-settings-dialog .settings-close:hover{background:var(--hover)}
