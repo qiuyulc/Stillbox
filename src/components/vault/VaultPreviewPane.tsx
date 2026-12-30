@@ -1,3 +1,4 @@
+import { LoadingStatus } from '../ui/loading'
 import { useI18n } from '../../lib/i18n'
 import { useEffect, useState } from 'react'
 import { FileText, Folder, FolderLock, FolderOutput, Info, LockKeyhole, X } from 'lucide-react'
@@ -13,7 +14,7 @@ import { EntryThumbnail } from './EntryThumbnail'
 
 function VideoPlayer({ id }: { id: string }) {
   const { t } = useI18n()
-  const [state, setState] = useState(t("读取视频信息…"))
+  const [failed, setFailed] = useState(false)
   const [url, setUrl] = useState('')
   useEffect(() => {
     let closed = false
@@ -23,10 +24,12 @@ function VideoPlayer({ id }: { id: string }) {
       if (closed) { release(value); return }
       activeUrl = value
       setUrl(value)
-    }).catch(() => { if (!closed) setState(t("视频服务启动失败")) })
+    }).catch(() => { if (!closed) setFailed(true) })
     return () => { closed = true; if (activeUrl) release(activeUrl) }
   }, [id])
-  return url ? <VideoControls key={url} src={url} /> : <small className="video-state" role="status">{t(state)}</small>
+  return url ? <VideoControls key={url} src={url} />
+    : failed ? <small className="video-state" role="alert">{t("视频服务启动失败")}</small>
+    : <LoadingStatus className="video-state">{t("读取视频信息…")}</LoadingStatus>
 }
 
 function ImagePreview({ src, name }: { src: string; name: string }) {
@@ -93,7 +96,7 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
           </Button>
           <Button variant="vault" className="danger" onClick={remove}>{t("删除")}</Button>
         </div>
-      </div> : preview.kind === 'loading' ? <div className="preview-message" role="status">{t("正在加载预览…")}</div>
+      </div> : preview.kind === 'loading' ? <div className="preview-message"><LoadingStatus>{t("正在加载预览…")}</LoadingStatus></div>
         : preview.kind === 'text' ? <pre>{preview.content}</pre>
         : preview.kind === 'image' ? <ImagePreview key={preview.id} src={preview.content} name={entry.name} />
         : preview.kind === 'pdf' ? <PdfPreview key={preview.id} id={preview.id} name={entry.name} />
@@ -101,6 +104,7 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
         : <div className="preview-message" role={preview.kind === 'error' ? 'alert' : 'status'}>
           <FileText size={22} /><p>{preview.kind === 'message' ? message(preview.message)
             : preview.kind === 'error' ? message(preview.content) : t("此文件暂不支持预览。")}</p>
+          {preview.kind === 'error' && <Button variant="vault" onClick={openPreview}>{t("重试")}</Button>}
           <Button variant="vault" onClick={openInfo}>{t("查看文件信息")}</Button>
         </div>}
     </div>

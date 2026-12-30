@@ -1,4 +1,4 @@
-import type { UiMessage } from '../lib/i18n/messages'
+import type { MessageCode, UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultVaultSort, nextVaultSort, sortVaultEntries } from '../lib/vault-sort'
@@ -18,6 +18,29 @@ export type PreviewState =
   | ({ id: string } & Preview)
 
 export type FileMenu = { entry: Entry; x: number; y: number; batch?: boolean }
+
+// Keep warnings and any message requiring follow-up visible until the next action.
+const briefSuccess = new Set<MessageCode>([
+  'folder_created', 'renamed', 'moved', 'entries_moved', 'entries_deleted',
+  'file_made_private', 'file_made_public', 'folder_made_private', 'folder_made_public',
+])
+
+function useWorkspaceStatus(status: VaultState['status']) {
+  const [dismissal, setDismissal] = useState<{ notice: VaultState['status']; hidden: boolean }>()
+  const transient = status !== null && briefSuccess.has(status.code)
+  useEffect(() => {
+    if (!transient) return
+    const fade = window.setTimeout(() => setDismissal({ notice: status, hidden: false }), 3300)
+    const hide = window.setTimeout(() => setDismissal({ notice: status, hidden: true }), 3500)
+    return () => {
+      window.clearTimeout(fade)
+      window.clearTimeout(hide)
+    }
+  }, [status, transient])
+  const dismissing = transient && dismissal?.notice === status
+  const notice = dismissing && dismissal.hidden ? null : status
+  return { notice, success: transient && !!notice, fading: dismissing && !!notice }
+}
 
 export function useVaultWorkspace(state: VaultState, onState: (value: VaultState) => void) {
   const { t, locale } = useI18n()
@@ -212,12 +235,13 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     if (alive.current) clearSelection()
   }
 
+  const feedback = useWorkspaceStatus(state.status)
   const transfers = useVaultTransfers({ state, parent, current, alive, pending, setBusy, setError, onState, run })
 
   return {
     parent, current, selectedEntries, visibleEntries, breadcrumbs, preview, search, setSearch, searchScope, setSearchScope, searchingAll, resultLocations, sort, sortBy, resetSort, menu, setMenu,
     rename, moveMany, removeMany, changeEntryPrivacy, anchorRow, select, selectRow, selectAll, clearSelection,
     navigateFolder, restoreSearch, showInfo, openPreview, closePreview, run, busy, error,
-    ...transfers,
+    ...transfers, feedback,
   }
 }

@@ -1,3 +1,4 @@
+import { LoadingStatus } from './ui/loading'
 import type { BackendMessage, UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import { ArchiveRestore, Clock3, FolderOpen, HardDrive, MoreHorizontal, Search, Trash2, X } from 'lucide-react'
@@ -195,8 +196,8 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
         {error && <p className="repository-error" role="alert">{message(error)}</p>}
         <div className="repository-trash-buttons">
           <Button ref={cancelTrash} variant="vault" disabled={busy !== null} onClick={closeConfirmation}>{t("取消")}</Button>
-          <Button variant="vault" className="repository-trash-action" disabled={busy !== null} onClick={() => void perform('trash', confirmation)}>
-            {t(busy === 'trash' ? "正在移到废纸篓…" : "移到废纸篓")}
+          <Button variant="vault" className="repository-trash-action" disabled={busy !== null} loadingLabel={busy === 'trash' && t("正在移到废纸篓…")} onClick={() => void perform('trash', confirmation)}>
+            {t("移到废纸篓")}
           </Button>
         </div>
       </div> : <>
@@ -208,9 +209,9 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
         <Button variant="vault" onClick={() => perform('restore')} disabled={busy !== null}>
           <ArchiveRestore size={16} aria-hidden="true" />{' '}{t("从备份恢复")}</Button>
       </div>
-      {busy && <p className="repository-status" role="status">
+      {busy && !(busy === 'restore' && progress) && <LoadingStatus className="repository-status">
         {busy === 'restore' ? t("先选备份，再选新仓库的存放位置；不会覆盖现有仓库。") : busy === 'scan' ? t("选择目录后，将只在该目录内查找…") : busy === 'open' ? t("正在切换仓库…") : busy === 'forget' ? t("正在移除最近使用记录…") : t("请选择仓库所在目录…")}
-      </p>}
+      </LoadingStatus>}
       {busy === 'restore' && progress && <TransferProgress update={progress} fallback="restoringBackup" />}
       {error && <p className="repository-error" role="alert">{message(error)}</p>}
       {result && <section className="repository-section" aria-label={t("查找结果")}>
@@ -227,7 +228,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
       <section className="repository-section" aria-label={t("最近使用")}>
         <h3><Clock3 size={15} aria-hidden="true" />{' '}{t("最近使用")}</h3>
         {recent?.length ? <ul className="repository-list">{recent.map(item => row(item.path, item.available, true))}</ul>
-          : <p className="repository-empty">{recent ? t("还没有最近使用的仓库。") : t("正在读取…")}</p>}
+          : <p className="repository-empty">{recent ? t("还没有最近使用的仓库。") : <LoadingStatus>{t("正在读取…")}</LoadingStatus>}</p>}
       </section>
       </>}
     </div>

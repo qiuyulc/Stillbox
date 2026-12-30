@@ -33,10 +33,10 @@ export function RecoverPage({ error, busy, onBack, onSubmit }: {
       <label>{t("恢复码")}<Textarea id="rc" name="recovery" rows={3} placeholder={t("输入或粘贴 12 个英文单词")} required /></label>
       <label>{t("新密码")}<Input id="rp" name="password" type="password" autoComplete="new-password" placeholder={t("至少 10 个字符")} required /></label>
       <label>{t("确认新密码")}<Input id="rpc" name="confirm" type="password" autoComplete="new-password" placeholder={t("再输入一次新密码")} required /></label>
-      <FormError message={error} />
+      <FormError busy={busy} message={error} />
       <div className="actions">
         <Button variant="vault" disabled={busy} onClick={onBack}>{t("返回")}</Button>
-        <Button variant="vault" type="submit" className="primary" disabled={busy}>{t("重置密码")}</Button>
+        <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在重置密码…")}>{t("重置密码")}</Button>
       </div>
     </form>
   </OnboardingFrame>

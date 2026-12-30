@@ -56,8 +56,8 @@ export function DeleteDialog({ entries, count, close, remove }: {
     {error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
     <footer className="compact-dialog-actions">
       <Button ref={cancel} variant="vault" disabled={busy} onClick={close}>{t("取消")}</Button>
-      <Button variant="vault" className="delete-confirmation-submit" disabled={busy} onClick={confirm}>
-        {busy ? t("正在删除…") : t("确认删除")}
+      <Button variant="vault" className="delete-confirmation-submit" loadingLabel={busy && t("正在删除…")} onClick={confirm}>
+        {t("确认删除")}
       </Button>
     </footer>
   </CompactDialog>

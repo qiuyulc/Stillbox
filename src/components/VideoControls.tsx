@@ -1,3 +1,4 @@
+import { LoadingStatus } from './ui/loading'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useI18n } from '../lib/i18n'
 import { isMac } from '../lib/vault-shortcuts'
@@ -14,7 +15,7 @@ function formatTime(seconds: number) {
   return hours ? hours + ':' + String(minutes).padStart(2, '0') + ':' + remainder : minutes + ':' + remainder
 }
 
-const initialMedia = { duration: 0, time: 0, paused: true, ended: false, volume: 0, muted: true, status: '正在读取视频…', failed: false }
+const initialMedia = { duration: 0, time: 0, paused: true, ended: false, volume: 0, muted: true, status: '正在读取视频…', loading: true, failed: false }
 const trackFill = (percent: number) => ({ '--track-fill': percent + '%' }) as CSSProperties
 
 export function VideoControls({ src }: { src: string }) {
@@ -61,12 +62,13 @@ export function VideoControls({ src }: { src: string }) {
     const el = event.currentTarget
     const error = el.error
     const failed = error !== null
+    const waiting = el.seeking || (!el.ended && (el.readyState < 1 || (!el.paused && el.readyState < 3)))
     const status = failed
-      ? (error.code === 3 ? t("视频解码失败") : t("视频加载失败，或当前系统不支持此编码"))
-      : el.seeking ? t("正在定位…")
-        : el.ended ? t("播放结束")
-          : el.readyState < 1 ? t("正在读取视频…")
-            : !el.paused && el.readyState < 3 ? t("正在缓冲…") : ''
+      ? (error.code === 3 ? "视频解码失败" : "视频加载失败，或当前系统不支持此编码")
+      : el.seeking ? "正在定位…"
+        : el.ended ? "播放结束"
+          : el.readyState < 1 ? "正在读取视频…"
+            : waiting ? "正在缓冲…" : ''
     setMedia({
       duration: Number.isFinite(el.duration) ? el.duration : 0,
       time: el.currentTime,
@@ -75,6 +77,7 @@ export function VideoControls({ src }: { src: string }) {
       volume: el.volume,
       muted: el.muted,
       status,
+      loading: !failed && waiting,
       failed,
     })
   }
@@ -126,7 +129,7 @@ export function VideoControls({ src }: { src: string }) {
       await el.play()
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        setMedia(previous => ({ ...previous, status: t("无法播放此视频") }))
+        setMedia(previous => ({ ...previous, status: "无法播放此视频", loading: false }))
       }
     }
   }
@@ -183,7 +186,8 @@ export function VideoControls({ src }: { src: string }) {
           onLoadStart={sync} onLoadedMetadata={sync} onDurationChange={sync} onTimeUpdate={sync}
           onPlay={sync} onPlaying={sync} onPause={sync} onWaiting={sync} onCanPlay={sync}
           onSeeking={sync} onSeeked={sync} onEnded={sync} onVolumeChange={sync} onError={sync} />
-        {media.status && <span className="vault-video-status" role="status">{t(media.status)}</span>}
+        {media.loading ? <LoadingStatus className="vault-video-status">{t(media.status)}</LoadingStatus>
+          : media.status && <span className="vault-video-status" role={media.failed ? "alert" : "status"}>{t(media.status)}</span>}
       </div>
       <div className="vault-video-controls">
         <input ref={progress} className="vault-video-range" type="range" aria-label={t("播放进度")}

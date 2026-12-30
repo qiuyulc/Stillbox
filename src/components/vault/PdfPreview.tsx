@@ -1,3 +1,4 @@
+import { LoadingStatus } from '../ui/loading'
 import type { UiMessage } from '../../lib/i18n/messages'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -85,7 +86,7 @@ export function PdfPreview({ id, name }: { id: string; name: string }) {
       <LockKeyhole size={22} aria-hidden="true" />
       <label htmlFor="vault-pdf-password">{t("输入 PDF 打开密码")}</label>
       <Input id="vault-pdf-password" ref={passwordInput} type="password" autoComplete="off" required autoFocus readOnly={busy} />
-      <Button variant="vault" disabled={busy} type="submit">{t("打开 PDF")}</Button>
+      <Button variant="vault" loadingLabel={busy && t("正在验证…")} type="submit">{t("打开 PDF")}</Button>
     </form> : image ? <>
       <div className="vault-pdf-controls" role="group" aria-label={t("PDF 预览控制")}>
         <Button variant="vault" aria-label={t("上一页")} title={t("上一页")} disabled={busy || page === 0} onClick={() => change(page - 1, zoom)}><ChevronLeft size={15} /></Button>
@@ -99,7 +100,7 @@ export function PdfPreview({ id, name }: { id: string; name: string }) {
       <div className="vault-pdf-page"><img alt={t("{0} · 第 {1} 页", name, page + 1)} src={image}
         draggable={false} style={{ width: zoomLevels[zoom] + '%' }} /></div>
     </> : null}
-    {busy && <div className="vault-pdf-status" role="status">{t("正在加载预览…")}</div>}
+    {busy && !needsPassword && <LoadingStatus className="vault-pdf-status">{t("正在加载预览…")}</LoadingStatus>}
     {error && <div className="vault-pdf-status" role="alert">{message(error)}
       {!image && !needsPassword && <Button variant="vault" onClick={() => change(0, defaultZoom)}>{t("重试")}</Button>}
     </div>}

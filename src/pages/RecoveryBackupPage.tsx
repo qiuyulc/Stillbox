@@ -33,8 +33,8 @@ export function RecoveryBackupPage({ phrase, error, busy, onDone }: {
     <h2>{t("先保存这串恢复码")}</h2>
     <p>{t("它是忘记密码后的唯一找回方式，不会再次显示。")}</p>
     <div className="code">{phrase}</div>
-    <FormError message={copyError || error} />
-    <Button variant="vault" className="primary full" disabled={busy || copying || !phrase} onClick={copyAndContinue}>{t("复制并进入保险箱")}</Button>
-    {copyError && <div className="actions"><Button variant="vault" disabled={busy} onClick={onDone}>{t("我已抄写")}</Button></div>}
+    <FormError busy={busy || copying} message={copyError || error} />
+    <Button variant="vault" className="primary full" disabled={busy || !phrase} loadingLabel={copying ? t("正在复制…") : busy && !copyError && t("正在打开保险箱…")} onClick={copyAndContinue}>{t("复制并进入保险箱")}</Button>
+    {copyError && <div className="actions"><Button variant="vault" loadingLabel={busy && t("正在打开保险箱…")} onClick={onDone}>{t("我已抄写")}</Button></div>}
   </OnboardingFrame>
 }

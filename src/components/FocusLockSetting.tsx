@@ -32,7 +32,7 @@ export function FocusLockSetting({ value, update, loading }: {
   return <div className="language-panel focus-lock-setting">
     <label htmlFor={id}>{t('失焦自动锁定')}</label>
     <Select value={value} disabled={loading || busy} onValueChange={next => void choose(next)}>
-      <SelectTrigger id={id} aria-describedby={hint}><SelectValue /></SelectTrigger>
+      <SelectTrigger id={id} busy={loading || busy} aria-describedby={hint}><SelectValue /></SelectTrigger>
       <SelectContent align="start">
         {Object.entries(choices).map(([delay, label]) => <SelectItem key={delay} value={delay}>{t(label)}</SelectItem>)}
       </SelectContent>

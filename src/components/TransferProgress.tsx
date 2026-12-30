@@ -33,7 +33,7 @@ export function TransferProgress({ update, fallback, note }: {
   return <div className="transfer-progress">
     <div className="transfer-progress-heading">
       <span id={label} role="status">{phase}</span>
-      {total > 0 && <small>{formatFileSize(completed)} / {formatFileSize(total)}</small>}
+      {total > 0 && <small>{formatFileSize(completed)} / {formatFileSize(total)} · {Math.floor(100 * completed / total)}%</small>}
     </div>
     {update?.name && <p className="transfer-filename" title={update.name}>{update.name}</p>}
     <progress aria-labelledby={label} max={total || 1} value={total > 0 ? completed : undefined} />

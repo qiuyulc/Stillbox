@@ -67,7 +67,7 @@ export function RecoveryKeyDialog({ onClose, onRegenerate }: {
         ) : (
           <>
             <Button ref={cancel} variant="vault" disabled={busy} onClick={onClose}>{t("取消")}</Button>
-            <Button variant="vault" className="danger" disabled={busy} onClick={regenerate}>{busy ? t("正在生成…") : t("确认重置")}</Button>
+            <Button variant="vault" className="danger" loadingLabel={busy && t("正在生成…")} onClick={regenerate}>{t("确认重置")}</Button>
           </>
         )}
       </footer>

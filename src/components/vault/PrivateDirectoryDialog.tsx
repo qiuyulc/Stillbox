@@ -60,7 +60,7 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
       {error && <p id={errorId} className="compact-dialog-error" role="alert">{message(error)}</p>}
       <footer className="compact-dialog-actions">
         <Button variant="vault" disabled={busy} onClick={close}>{t("取消")}</Button>
-        <Button variant="vault" type="submit" className="primary" disabled={busy}>{busy ? t("正在验证…") : t("进入私密目录")}</Button>
+        <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在验证…")}>{t("进入私密目录")}</Button>
       </footer>
     </form>
   </VaultSettingsDialog>

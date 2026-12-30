@@ -24,16 +24,22 @@ body { margin: 0; }
   text-align: center;
 }
 .startup-shell h2 { margin: 0; font-size: 14px; }
-.startup-spinner {
-  display: block;
-  width: 26px;
-  height: 26px;
-  border: 2px solid color-mix(in srgb, var(--accent, var(--startup-accent)) 25%, transparent);
-  border-top-color: var(--accent, var(--startup-accent));
+.loading-spinner {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
   border-radius: 50%;
-  animation: startup-spin .8s linear infinite;
+  animation: loading-spin .8s linear infinite;
 }
-@keyframes startup-spin { to { transform: rotate(360deg); } }
+.startup-shell .loading-spinner {
+  color: var(--accent, var(--startup-accent));
+  font-size: 26px;
+}
+@keyframes loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .startup-spinner { animation: none; }
+  .loading-spinner { animation: none; }
 }

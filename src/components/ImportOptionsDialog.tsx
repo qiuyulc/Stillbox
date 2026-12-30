@@ -94,7 +94,7 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
       </div>
       <footer className="recovery-key-footer">
         <Button variant="vault" disabled={busy} onClick={onClose}>{t("取消")}</Button>
-        <Button variant="vault" type="submit" className="primary" disabled={busy}>{busy ? t("正在锁入并校验…") : move ? t("锁入并移走原件") : t("锁入并保留原件")}</Button>
+        <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在锁入并校验…")}>{move ? t("锁入并移走原件") : t("锁入并保留原件")}</Button>
       </footer>
     </form>}
   </dialog>

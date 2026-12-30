@@ -31,8 +31,8 @@ export function SetupPage({ repository, error, busy, onChoose, onSubmit }: {
       </div></label>
       <label>{t("登录密码")}<Input id="p" name="password" type="password" autoComplete="new-password" placeholder={t("至少 10 个字符")} required /></label>
       <label>{t("再次输入密码")}<Input id="pc" name="confirm" type="password" autoComplete="new-password" placeholder={t("再输入一次密码")} required /></label>
-      <FormError message={error} />
-      <Button variant="vault" type="submit" className="primary full" disabled={busy}>{t("创建保险箱")}</Button>
+      <FormError busy={busy} message={error} />
+      <Button variant="vault" type="submit" className="primary full" loadingLabel={busy && t("正在创建…")}>{t("创建保险箱")}</Button>
     </form>
   </OnboardingFrame>
 }

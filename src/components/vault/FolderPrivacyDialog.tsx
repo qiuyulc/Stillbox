@@ -60,8 +60,8 @@ export function FolderPrivacyDialog({ name, privateView, close, move }: {
     </div>
     <footer className="recovery-key-footer">
       <Button ref={cancel} variant="vault" disabled={busy} onClick={close}>{t("取消")}</Button>
-      <Button variant="vault" className="primary" disabled={busy} onClick={confirm}>
-        {busy ? t("正在移动…") : t("确认移动")}
+      <Button variant="vault" className="primary" loadingLabel={busy && t("正在移动…")} onClick={confirm}>
+        {t("确认移动")}
       </Button>
     </footer>
   </dialog>

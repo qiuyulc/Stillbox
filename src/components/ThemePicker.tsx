@@ -11,19 +11,19 @@ export function ThemePicker({ current, loading, update }: {
 }) {
   const { t } = useI18n()
   const heading = useId()
-  const [saving, setSaving] = useState(false)
+  const [saving, setSaving] = useState<AppTheme | null>(null)
   const [failed, setFailed] = useState(false)
 
   async function choose(value: AppTheme) {
     if (saving || loading || value === current) return
-    setSaving(true)
+    setSaving(value)
     setFailed(false)
     try {
       await update(value)
     } catch {
       setFailed(true)
     } finally {
-      setSaving(false)
+      setSaving(null)
     }
   }
 
@@ -34,7 +34,7 @@ export function ThemePicker({ current, loading, update }: {
         const selected = theme === current
         const Icon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor
         return <Button key={theme} variant="vault" className="theme-option" aria-pressed={selected}
-          disabled={loading || saving} onClick={() => void choose(theme)}>
+          disabled={loading || saving !== null} loadingLabel={saving === theme && t("正在保存…")} onClick={() => void choose(theme)}>
           <span className="theme-option-title">
             <Icon size={14} aria-hidden="true" />
             {theme === 'dark' ? t("暗色") : theme === 'light' ? t("亮色") : t("跟随系统")}

@@ -67,7 +67,7 @@ function EntryNameDialog({ entry, close, save }: { entry?: Entry; close: () => v
       {error && <p id={errorId} className="compact-dialog-error" role="alert">{message(error)}</p>}
       <footer className="compact-dialog-actions">
         <Button variant="vault" disabled={busy} onClick={close}>{t("取消")}</Button>
-        <Button variant="vault" type="submit" className="primary" disabled={busy}>{t(entry ? (busy ? "正在重命名…" : "保存") : (busy ? "正在创建…" : "创建"))}</Button>
+        <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t(entry ? "正在重命名…" : "正在创建…")}>{t(entry ? "保存" : "创建")}</Button>
       </footer>
     </form>
   </CompactDialog>

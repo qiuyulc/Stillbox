@@ -327,6 +327,32 @@
 .vault-list-pathbar .vault-return-search{display:inline-flex;align-items:center;gap:4px;flex:none;
   margin-inline-start:10px;min-height:25px;padding:2px 6px;font-size:11px;white-space:nowrap}
 
+/* Preserve the original button's intrinsic size and defer only the visual change. */
+.loading-status,.loading-overlay{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.loading-delay{animation:loading-reveal 0s 200ms backwards}
+@keyframes loading-reveal{from{opacity:0}to{opacity:1}}
+button[data-slot=button][aria-busy=true]{position:relative;opacity:.85}
+.loading-original{animation:loading-hide 0s 200ms forwards}
+@keyframes loading-hide{to{opacity:0}}
+.loading-overlay{position:absolute;inset:0;container-type:inline-size;white-space:nowrap;pointer-events:none}
+.loading-overlay .loading-spinner{font-size:14px}
+@container (max-width: 10em){
+  .loading-overlay .loading-caption{display:none}
+}
+.loading-status .loading-spinner{font-size:14px}
+.preview-message .loading-status,.vault-pdf-status.loading-status{flex-direction:column;gap:10px}
+.preview-message .loading-spinner,.vault-pdf-status .loading-spinner{color:var(--accent);font-size:21px}
+.vault-pdf{position:relative}
+.vault-pdf-status[role=status]{position:absolute;inset:0;margin:auto;width:fit-content;height:fit-content;padding:12px 16px;background:var(--sunken);border-radius:8px;pointer-events:none}
+.transfer-progress-heading small{font-variant-numeric:tabular-nums}
+.select-indicator{position:relative;display:inline-flex;flex:none;color:var(--blue)}
+.video-notice .video-state{display:flex;margin:12px auto;font-size:12px}
+.desktop-status .operation-success,.desktop-status:has(.operation-success) svg{color:var(--blue)}
+@media (prefers-reduced-motion:no-preference){
+  .operation-success[data-fading=true]{opacity:0;transition:opacity .2s}
+}
+.narrow .error[aria-hidden=true]{visibility:hidden}
+
 /* Keep the keyboard cue inside the button, including icon-only buttons in scroll panes. */
 button:focus{outline:none}
 [data-keyboard-navigation] button:focus-visible{box-shadow:inset 0 0 0 1.5px currentColor}

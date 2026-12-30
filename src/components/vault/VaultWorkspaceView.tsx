@@ -1,4 +1,4 @@
-import { LockKeyhole } from 'lucide-react'
+import { CircleCheck, LockKeyhole } from 'lucide-react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
@@ -119,7 +119,10 @@ export function VaultWorkspaceView({
         </Panel>}
       </Group>
       <footer className="desktop-status">
-        <LockKeyhole size={12} aria-hidden="true" /><span aria-live="polite">{message(state.status) || t("已解锁 · 密钥仅在内存中使用")}</span>
+        {files.feedback.success ? <CircleCheck size={13} aria-hidden="true" /> : <LockKeyhole size={12} aria-hidden="true" />}
+        <span role="status" data-fading={files.feedback.fading} className={files.feedback.success ? 'operation-success' : undefined}>
+          {message(files.feedback.notice) || t("已解锁 · 密钥仅在内存中使用")}
+        </span>
         <span className="desktop-status-count">{t("{0} 项", files.visibleEntries.length)}</span>
       </footer>
     </main>

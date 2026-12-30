@@ -223,8 +223,8 @@ export function MoveDialog({ entries, items, sourceParent: source, error, onClos
               aria-describedby={createError ? newFolderErrorId : undefined}
               onChange={event => { setFolderName(event.target.value); setAttempted(null) }} />
             <Button variant="ghost" type="button" disabled={pending !== null} onClick={cancelCreate}>{t("取消新建")}</Button>
-            <Button variant="vault" type="submit" disabled={pending !== null || !folderName.trim()}>
-              {pending === 'create' ? t("正在创建…") : t("创建")}
+            <Button variant="vault" type="submit" disabled={pending !== null || !folderName.trim()} loadingLabel={pending === 'create' && t("正在创建…")}>
+              {t("创建")}
             </Button>
           </div>
           {createError && <p className="move-destination-error" id={newFolderErrorId} role="alert">{message(createError)}</p>}
@@ -233,7 +233,7 @@ export function MoveDialog({ entries, items, sourceParent: source, error, onClos
       </div>
       <footer className="compact-dialog-actions move-destination-footer">
         <Button ref={cancelButton} variant="vault" type="button" disabled={pending !== null} onClick={onClose}>{t("取消")}</Button>
-        <Button variant="vault" type="button" className="primary" disabled={!canMove} onClick={submit}>{pending === 'move' ? t("正在移动…") : t("移动到这里")}</Button>
+        <Button variant="vault" type="button" className="primary" disabled={!canMove} loadingLabel={pending === 'move' && t("正在移动…")} onClick={submit}>{t("移动到这里")}</Button>
       </footer>
     </VaultSettingsDialog>
   )

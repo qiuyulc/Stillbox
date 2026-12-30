@@ -60,7 +60,7 @@ export function PasswordDialog({ onClose, onChange }: {
       {error && <p className="compact-dialog-error" id={errorId} role="alert">{message(error)}</p>}
       <footer className="compact-dialog-actions">
         <Button variant="vault" disabled={busy} onClick={onClose}>{t("取消")}</Button>
-        <Button variant="vault" type="submit" className="primary" disabled={busy}>{busy ? t("正在保存…") : t("保存")}</Button>
+        <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在保存…")}>{t("保存")}</Button>
       </footer>
     </form>
   </VaultSettingsDialog>

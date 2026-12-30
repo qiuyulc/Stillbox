@@ -1,6 +1,6 @@
 import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BrandHeader } from './BrandHeader'
 
 export function OnboardingFrame({ children, login = false }: { children: ReactNode; login?: boolean }) {
@@ -12,7 +12,13 @@ export function OnboardingFrame({ children, login = false }: { children: ReactNo
     : <main className="onboard">{content}</main>
 }
 
-export function FormError({ message }: { message: UiMessage }) {
+export function FormError({ message, busy }: { message: UiMessage; busy: boolean }) {
   const { message: localized } = useI18n()
-  return message ? <div className="error" role="alert">{localized(message)}</div> : null
+  // Reserve the previous error's space during retries so the submit button stays put.
+  const [previous, setPrevious] = useState(message)
+  useEffect(() => {
+    if (!busy) setPrevious(message)
+  }, [busy, message])
+  const shown = busy ? previous : message
+  return shown ? <div className="error" role="alert" aria-hidden={busy}>{localized(shown)}</div> : null
 }

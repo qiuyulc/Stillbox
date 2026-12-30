@@ -1,6 +1,7 @@
 import { useI18n } from '../../lib/i18n'
 import { useId, useState } from 'react'
 import type { KeyboardEvent } from 'react'
+import { LoadingStatus } from '../ui/loading'
 import { Button } from '../ui/button'
 import { defaultShortcuts, describeShortcut, equalShortcut, isSupportedShortcut,
   modifierMatches, shortcutActions, shortcutModifier, shortcutNames } from '../../lib/vault-shortcuts'
@@ -68,6 +69,7 @@ export function VaultShortcutSettings({ bindings, update, loading, loadError }: 
   return <div className="shortcut-settings-body" role="group" aria-labelledby={heading} aria-describedby={description}>
       <div className="shortcut-settings-heading">
         <h3 id={heading}>{t("快捷键")}</h3>
+        {(loading || saving) && <LoadingStatus>{saving ? t("正在保存…") : t("正在读取设置…")}</LoadingStatus>}
         <Button variant="vault" className="settings-text-button" disabled={loading || saving}
           onClick={() => void apply(defaultShortcuts)}>{t("恢复默认")}</Button>
       </div>
@@ -90,6 +92,5 @@ export function VaultShortcutSettings({ bindings, update, loading, loadError }: 
       </ul>
       {error && <p className="error" role="alert">{message(error)}</p>}
       {loadError && !error && <p className="error" role="status">{message(loadError)}</p>}
-      {(loading || saving) && <small className="sr-only" role="status">{saving ? t("正在保存…") : t("正在读取设置…")}</small>}
     </div>
 }
