@@ -347,7 +347,7 @@ PDF 打开密码不正确。|Incorrect PDF password.
 请输入文件夹名称|Enter a folder name
 `
 
-export const english = new Map(entries.trim().split('\n').map(line => {
+export const english = new Map(entries.trim().split('\n').filter(Boolean).map(line => {
   const delimiter = line.indexOf('|')
   return [line.slice(0, delimiter), line.slice(delimiter + 1)] as const
 }))

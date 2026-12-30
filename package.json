@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "vite",
     "test": "node --test tests/*.test.mjs",
+    "check:rules": "node --test tests/standards.test.mjs tests/messages.test.mjs",
+    "check": "pnpm test && pnpm build && cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --locked --manifest-path src-tauri/Cargo.toml",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
