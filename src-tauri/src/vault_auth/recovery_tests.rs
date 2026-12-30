@@ -47,10 +47,11 @@ fn fixture() -> (Fixture, Backend) {
         key: Some(dek),
         index: Some(index),
         private_view: false,
-        status: String::new(),
-        error: String::new(),
+        status: None,
+        error: None,
         recovery_code: None,
         video_chunks: HashMap::new(),
+        active_transfer: Default::default(),
         preview_generation: 0,
         http_tokens: HashMap::new(),
     };

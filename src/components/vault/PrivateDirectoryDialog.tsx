@@ -1,3 +1,4 @@
+import type { UiMessage } from '../../lib/i18n/messages'
 import { useI18n } from '../../lib/i18n'
 import { FolderLock } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -18,7 +19,7 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
   const inputId = useId()
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
 
   useEffect(() => {
     if (!busy && error) passwordInput.current?.focus()
@@ -33,7 +34,7 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
     form.reset()
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       if (await enterPrivate(password)) close()
       else setError(t("暂时无法进入，请重试。"))

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { PhotoEnvelope } from '../components/Envelope'
 import { GuideScene, screenshot } from '../components/GuideScene'
 import { Icon } from '../components/Icons'
-import { download, release } from '../components/HomeHero'
+import { download, release, tag } from '../release'
 import { guideSteps, guideTopics } from '../content/guideContent'
 import type { Locale } from '../types'
 
@@ -126,7 +126,7 @@ export function GuidePage({ lang }: { lang: Locale }) {
             </button>)}
           {index === 0 && <div className="g-get">
             <a href={download}><Icon name="apple" size={15}/>{zh ? '下载 Mac 版' : 'Download for Mac'}</a>
-            <a href={release}>{zh ? 'v0.1.5 预发行版 · 仅限 Apple 芯片' : 'v0.1.5 pre-release · Apple silicon only'}</a>
+            <a href={release}>{tag} {zh ? '预发行版 · 仅限 Apple 芯片' : 'pre-release · Apple silicon only'}</a>
           </div>}
         </div>
       </section>

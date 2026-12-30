@@ -1,3 +1,4 @@
+use crate::messages::Message;
 use crate::{
     file_operations::{read_verified_chunks, rename_noreplace},
     repositories::{has_repository_markers, is_alias},
@@ -15,6 +16,15 @@ use std::{
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
+
+const MAX_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
+
+fn check_manifest_size(bytes: u64) -> Result<(), Message> {
+    if bytes > MAX_MANIFEST_BYTES {
+        return Err(Message::ManifestTooLarge);
+    }
+    Ok(())
+}
 
 const MARKER: &str = ".stillbox-backup.json";
 
@@ -36,10 +46,10 @@ pub(super) fn is_archive(path: &Path) -> bool {
     fs::symlink_metadata(path.join(MARKER)).is_ok()
 }
 
-fn open_file(path: &Path) -> Result<File, String> {
-    let metadata = fs::symlink_metadata(path).map_err(|_| "备份所需文件缺失或不可读取".to_string())?;
+fn open_file(path: &Path) -> Result<File, Message> {
+    let metadata = fs::symlink_metadata(path).map_err(|_| Message::BackupSourceUnreadable)?;
     if !metadata.is_file() || is_alias(&metadata) {
-        return Err("备份不支持链接或特殊文件".into());
+        return Err(Message::BackupLink);
     }
     let mut options = OpenOptions::new();
     options.read(true);
@@ -48,38 +58,38 @@ fn open_file(path: &Path) -> Result<File, String> {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
     }
-    let file = options.open(path).map_err(|e| e.to_string())?;
-    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
-        return Err("备份不支持链接或特殊文件".into());
+    let file = options.open(path).map_err(Message::system)?;
+    if !file.metadata().map_err(Message::system)?.is_file() {
+        return Err(Message::BackupLink);
     }
     Ok(file)
 }
 
-fn data_dir(root: &Path) -> Result<PathBuf, String> {
+fn data_dir(root: &Path) -> Result<PathBuf, Message> {
     let path = root.join("data");
-    let metadata = fs::symlink_metadata(&path).map_err(|_| "备份数据目录缺失".to_string())?;
+    let metadata = fs::symlink_metadata(&path).map_err(|_| Message::BackupDataMissing)?;
     if !metadata.is_dir() || is_alias(&metadata) {
-        return Err("备份数据目录无效".into());
+        return Err(Message::BackupDataInvalid);
     }
     Ok(path)
 }
 
-fn validate_id(id: &str) -> Result<(), String> {
+fn validate_id(id: &str) -> Result<(), Message> {
     if Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id) { Ok(()) }
-    else { Err("备份中的文件编号无效".into()) }
+    else { Err(Message::BackupIdInvalid) }
 }
 
-fn checked_parent(parent: &Path, source: &Path) -> Result<PathBuf, String> {
-    let parent = parent.canonicalize().map_err(|_| "备份或恢复的目标目录不可用".to_string())?;
+fn checked_parent(parent: &Path, source: &Path) -> Result<PathBuf, Message> {
+    let parent = parent.canonicalize().map_err(|_| Message::BackupDestinationUnavailable)?;
     if !parent.is_dir() || parent.starts_with(source)
         || parent.ancestors().any(|path| has_repository_markers(path) || is_archive(path))
     {
-        return Err("请选择仓库和备份之外的目标目录".into());
+        return Err(Message::BackupDestinationInsideVault);
     }
     Ok(parent)
 }
 
-fn copy_file(mut source: File, target: &Path, expected: u64, buffer: &mut [u8], progress: &mut Progress) -> Result<ArchivedFile, String> {
+fn copy_file(mut source: File, target: &Path, expected: u64, buffer: &mut [u8], progress: &mut Progress) -> Result<ArchivedFile, Message> {
     let mut digest = Sha256::new();
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -88,55 +98,55 @@ fn copy_file(mut source: File, target: &Path, expected: u64, buffer: &mut [u8], 
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut target = options.open(target).map_err(|e| e.to_string())?;
+    let mut target = options.open(target).map_err(Message::system)?;
     let mut remaining = expected;
     while remaining > 0 {
         let len = remaining.min(buffer.len() as u64) as usize;
-        source.read_exact(&mut buffer[..len]).map_err(|_| "备份文件大小不符或读取失败".to_string())?;
-        target.write_all(&buffer[..len]).map_err(|e| e.to_string())?;
+        source.read_exact(&mut buffer[..len]).map_err(|_| Message::BackupLengthMismatch)?;
+        target.write_all(&buffer[..len]).map_err(Message::system)?;
         digest.update(&buffer[..len]);
         remaining -= len as u64;
         progress.advance(len as u64);
     }
-    if source.read(&mut buffer[..1]).map_err(|e| e.to_string())? != 0 {
-        return Err("备份文件大小不符或读取失败".into());
+    if source.read(&mut buffer[..1]).map_err(Message::system)? != 0 {
+        return Err(Message::BackupLengthMismatch);
     }
-    target.sync_all().map_err(|e| e.to_string())?;
+    target.sync_all().map_err(Message::system)?;
     Ok(ArchivedFile { bytes: expected, checksum: STANDARD_NO_PAD.encode(digest.finalize()) })
 }
 
-fn restore_file(source: &Path, target: &Path, archived: &ArchivedFile, buffer: &mut [u8], progress: &mut Progress) -> Result<(), String> {
+fn restore_file(source: &Path, target: &Path, archived: &ArchivedFile, buffer: &mut [u8], progress: &mut Progress) -> Result<(), Message> {
     // Checksums detect damage in storage; the vault authenticates content when it is unlocked/read.
     let copied = copy_file(open_file(source)?, target, archived.bytes, buffer, progress)?;
     if copied.checksum != archived.checksum {
-        return Err("备份文件校验失败，未创建新仓库".into());
+        return Err(Message::BackupVerificationFailed);
     }
     Ok(())
 }
 
-fn file_len(file: &File) -> Result<u64, String> {
-    file.metadata().map(|info| info.len()).map_err(|e| e.to_string())
+fn file_len(file: &File) -> Result<u64, Message> {
+    file.metadata().map(|info| info.len()).map_err(Message::system)
 }
 
-fn publish(stage: &Path, parent: &Path, label: &str) -> Result<PathBuf, String> {
+fn publish(stage: &Path, parent: &Path, label: &str) -> Result<PathBuf, Message> {
     let target = parent.join(format!("Stillbox-{label}-{}-{}", Local::now().format("%Y%m%d-%H%M%S"), &Uuid::new_v4().simple().to_string()[..8]));
-    rename_noreplace(stage, &target).map_err(|e| format!("无法保存备份或恢复结果：{e}"))?;
+    rename_noreplace(stage, &target).map_err(|e| Message::BackupPublishFailed { detail: e.to_string() })?;
     sync_directory(parent);
     Ok(target)
 }
 
-pub(super) fn create(repository: &Path, parent: &Path, key: &[u8; 32], progress: &mut Progress) -> Result<PathBuf, String> {
-    let repository = repository.canonicalize().map_err(|_| "仓库目录不可用，请确认磁盘已连接".to_string())?;
+pub(super) fn create(repository: &Path, parent: &Path, key: &[u8; 32], progress: &mut Progress) -> Result<PathBuf, Message> {
+    let repository = repository.canonicalize().map_err(|_| Message::RepositoryUnavailable)?;
     let parent = checked_parent(parent, &repository)?;
     let _guard = lock_metadata(&repository)?;
     let meta = open_file(&repository.join("vault.meta"))?;
     let index_file = open_file(&repository.join("index.dat"))?;
     let original_data = data_dir(&repository)?;
     let index = load_index(&repository, key)?;
-    let stage = tempfile::Builder::new().prefix(".stillbox-backup-").tempdir_in(&parent).map_err(|e| e.to_string())?;
+    let stage = tempfile::Builder::new().prefix(".stillbox-backup-").tempdir_in(&parent).map_err(Message::system)?;
     let output = stage.path().join("snapshot");
     let data = output.join("data");
-    fs::create_dir_all(&data).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&data).map_err(Message::system)?;
     let mut buffer = vec![0; 1024 * 1024];
     progress.stage("copyingBackup", None, None);
     let meta_len = file_len(&meta)?;
@@ -151,7 +161,7 @@ pub(super) fn create(repository: &Path, parent: &Path, key: &[u8; 32], progress:
     // Read the copied index with the existing reader. Neither key nor plaintext data is copied to disk.
     load_index(&output, key)?;
     for entry in index.entries.iter().filter(|entry| !entry.is_dir) {
-        let id = entry.storage_name.as_deref().ok_or_else(|| "存储映射缺失".to_string())?;
+        let id = entry.storage_name.as_deref().ok_or(Message::StorageMissing)?;
         validate_id(id)?;
         let dest = data.join(id);
         if !manifest.blobs.contains_key(id) {
@@ -166,7 +176,8 @@ pub(super) fn create(repository: &Path, parent: &Path, key: &[u8; 32], progress:
             Ok(())
         })?;
     }
-    let encoded = serde_json::to_vec(&manifest).map_err(|e| e.to_string())?;
+    let encoded = serde_json::to_vec(&manifest).map_err(Message::system)?;
+    check_manifest_size(encoded.len() as u64)?;
     atomic_write(&output.join(MARKER), &encoded)?;
     progress.stage("finishingBackup", None, None);
     sync_directory(&data);
@@ -174,30 +185,31 @@ pub(super) fn create(repository: &Path, parent: &Path, key: &[u8; 32], progress:
     publish(&output, &parent, "Backup")
 }
 
-pub(super) fn restore(source: &Path, parent: &Path, progress: &mut Progress) -> Result<PathBuf, String> {
-    let source = source.canonicalize().map_err(|_| "备份目录不可用".to_string())?;
+pub(super) fn restore(source: &Path, parent: &Path, progress: &mut Progress) -> Result<PathBuf, Message> {
+    let source = source.canonicalize().map_err(|_| Message::BackupUnavailable)?;
     let parent = checked_parent(parent, &source)?;
-    let marker = open_file(&source.join(MARKER)).map_err(|_| "请选择由 Stillbox 创建的备份文件夹".to_string())?;
-    let manifest: Manifest = serde_json::from_reader(marker.take(64 * 1024 * 1024))
-        .map_err(|_| "备份清单损坏或不完整".to_string())?;
-    if manifest.version != 1 { return Err("不支持这个备份版本".into()); }
+    let marker = open_file(&source.join(MARKER)).map_err(|_| Message::BackupFolderRequired)?;
+    check_manifest_size(file_len(&marker)?)?;
+    let manifest: Manifest = serde_json::from_reader(std::io::BufReader::new(marker.take(MAX_MANIFEST_BYTES)))
+        .map_err(|_| Message::ManifestInvalid)?;
+    if manifest.version != 1 { return Err(Message::BackupVersionUnsupported); }
     let original_data = data_dir(&source)?;
-    let stage = tempfile::Builder::new().prefix(".stillbox-recover-vault-").tempdir_in(&parent).map_err(|e| e.to_string())?;
+    let stage = tempfile::Builder::new().prefix(".stillbox-recover-vault-").tempdir_in(&parent).map_err(Message::system)?;
     let output = stage.path().join("vault");
     let data = output.join("data");
-    fs::create_dir_all(&data).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&data).map_err(Message::system)?;
     let mut buffer = vec![0; 1024 * 1024];
     progress.stage("restoringBackup", None, None);
     restore_file(&source.join("vault.meta"), &output.join("vault.meta"), &manifest.meta, &mut buffer, progress)?;
     restore_file(&source.join("index.dat"), &output.join("index.dat"), &manifest.index, &mut buffer, progress)?;
     read_meta(&output)?;
     let mut magic = [0u8; 8];
-    File::open(output.join("index.dat")).and_then(|mut file| file.read_exact(&mut magic)).map_err(|e| e.to_string())?;
-    if &magic != INDEX_MAGIC { return Err("备份清单损坏或不完整".into()); }
+    File::open(output.join("index.dat")).and_then(|mut file| file.read_exact(&mut magic)).map_err(Message::system)?;
+    if &magic != INDEX_MAGIC { return Err(Message::ManifestInvalid); }
 
     // Only copy listed ciphertext, never an arbitrary file or symlink from the archive.
     let total = manifest.blobs.values().try_fold(0u64, |acc, file| acc.checked_add(file.bytes))
-        .ok_or_else(|| "备份文件大小不符或读取失败".to_string())?;
+        .ok_or(Message::BackupLengthMismatch)?;
     progress.stage("restoringBackup", None, Some(total));
     for (id, archived) in manifest.blobs {
         validate_id(&id)?;
@@ -308,11 +320,12 @@ mod tests {
             key: Some(key),
             index: Some(index),
             private_view: false,
-            status: String::new(),
-            error: String::new(),
+            status: None,
+            error: None,
             recovery_code: None,
             video_chunks: Default::default(),
             http_tokens: Default::default(),
+            active_transfer: Default::default(),
             preview_generation: 0,
         };
         let reopened = preview_formats::preview(&vault, &id).unwrap();
@@ -335,10 +348,22 @@ mod tests {
         let mut bytes = fs::read(&blob).unwrap();
         bytes[10] ^= 1;
         fs::write(blob, bytes).unwrap();
-        assert!(restore(&archive, &destination, &mut progress).unwrap_err().contains("校验失败"));
+        assert_eq!(restore(&archive, &destination, &mut progress).unwrap_err(), Message::BackupVerificationFailed);
         assert_eq!(destination.read_dir().unwrap().count(), 0);
         fs::remove_file(repo.join("data").join(private)).unwrap();
         assert!(create(&repo, &destination, &KEY, &mut progress).is_err());
         assert_eq!(destination.read_dir().unwrap().count(), 0);
+    }
+
+    #[test]
+    fn manifest_limit_is_inclusive_and_oversized_input_is_rejected_before_copying() {
+        assert!(check_manifest_size(MAX_MANIFEST_BYTES).is_ok());
+        let error = check_manifest_size(MAX_MANIFEST_BYTES + 1).unwrap_err();
+        let base = tempfile::tempdir().unwrap();
+        let source = base.path().join("archive");
+        fs::create_dir(&source).unwrap();
+        File::create(source.join(MARKER)).unwrap().set_len(MAX_MANIFEST_BYTES + 1).unwrap();
+        assert_eq!(restore(&source, base.path(), &mut Progress::new(None)).unwrap_err(), error);
+        assert_eq!(base.path().read_dir().unwrap().count(), 1);
     }
 }

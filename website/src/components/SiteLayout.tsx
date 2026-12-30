@@ -1,7 +1,7 @@
 import type { Locale } from '../types'
 import { Icon } from './Icons'
 
-export const github = 'https://github.com/qiuyulc/Stillbox'
+import { github } from '../release'
 
 export function Header({ lang, isGuide }: { lang: Locale; isGuide: boolean }) {
   const zh = lang === 'zh-CN'

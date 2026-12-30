@@ -1,3 +1,4 @@
+import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import type { FormEvent } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
@@ -7,7 +8,7 @@ import { Textarea } from '../components/ui/textarea'
 import type { RecoveryInput } from '../lib/vault-api'
 
 export function RecoverPage({ error, busy, onBack, onSubmit }: {
-  error: string
+  error: UiMessage
   busy: boolean
   onBack: () => void
   onSubmit: (input: RecoveryInput) => void

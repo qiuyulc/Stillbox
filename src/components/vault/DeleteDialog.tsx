@@ -1,3 +1,4 @@
+import type { UiMessage } from '../../lib/i18n/messages'
 import { useI18n } from '../../lib/i18n'
 import { File, Folder } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
@@ -22,13 +23,13 @@ export function DeleteDialog({ entries, count, close, remove }: {
   const ItemIcon = entry?.is_dir ? Folder : File
   const label = entry?.name ?? t("已选 {0} 项", entries.length)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
 
   async function confirm() {
     if (pending.current) return
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       await remove()
       close()

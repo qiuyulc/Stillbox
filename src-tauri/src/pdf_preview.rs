@@ -1,3 +1,4 @@
+use crate::messages::Message;
 use crate::vault_state::Backend;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
@@ -18,19 +19,19 @@ pub(crate) async fn preview_pdf_page(
     pixels: u32,
     password: Option<String>,
     state: State<'_, Arc<Mutex<Backend>>>,
-) -> Result<PdfPageResult, String> {
+) -> Result<PdfPageResult, Message> {
     #[cfg(target_os = "macos")]
     {
         let state = state.inner().clone();
         let password = password.map(zeroize::Zeroizing::new);
-        return tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::spawn_blocking(move || {
             // One raster job at a time; a pending page must not block vault locking.
             static RENDER: Mutex<()> = Mutex::new(());
             let _job = RENDER
                 .try_lock()
-                .map_err(|_| "正在读取另一页 PDF，请重试。".to_string())?;
+                .map_err(|_| Message::PdfBusy)?;
             let (bytes, generation) = {
-                let app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+                let app = state.lock().map_err(|_| Message::VaultUnavailable)?;
                 (
                     crate::preview_formats::read_pdf(&app, &id)?,
                     app.preview_generation,
@@ -42,24 +43,25 @@ pub(crate) async fn preview_pdf_page(
                 page,
                 pixels,
             )?;
-            let app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+            let app = state.lock().map_err(|_| Message::VaultUnavailable)?;
             if app.preview_generation != generation || app.scoped_entry(&id).is_none() {
-                return Err("PDF 预览已关闭。".into());
+                return Err(Message::PdfClosed);
             }
             Ok(result)
         })
         .await
-        .map_err(|_| "无法预览此 PDF。".to_string())?;
+        .map_err(|_| Message::PdfFailed)?
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (id, page, pixels, password, state);
-        Err("此文件暂不支持预览。".into())
+        Err(Message::PreviewUnavailable)
     }
 }
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use crate::messages::Message;
     use super::PdfPageResult;
     use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 
@@ -91,7 +93,7 @@ mod mac {
         password: Option<&str>,
         page: u32,
         pixels: u32,
-    ) -> Result<PdfPageResult, String> {
+    ) -> Result<PdfPageResult, Message> {
         let phrase = password.map_or((std::ptr::null(), 0), |value| (value.as_ptr(), value.len()));
         let mut pages = 0;
         let mut image = Image(std::ptr::null_mut(), 0);
@@ -120,7 +122,7 @@ mod mac {
             }
             1 => Ok(PdfPageResult::PasswordRequired),
             2 => Ok(PdfPageResult::WrongPassword),
-            _ => Err("无法预览此 PDF。".into()),
+            _ => Err(Message::PdfFailed),
         }
     }
 }

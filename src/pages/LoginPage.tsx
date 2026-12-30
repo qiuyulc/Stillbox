@@ -1,12 +1,19 @@
+import type { BackendMessage, MessageCode, UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import type { FormEvent, ReactNode } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 
+const loginMessages = new Set<MessageCode>([
+  'focus_locked', 'backup_restored', 'transfer_locked', 'background_transfer_failed',
+  'background_import_completed', 'background_export_completed', 'background_backup_completed',
+  'background_import_warning',
+])
+
 export function LoginPage({ error, status, busy, onUnlock, onRecover, onChoose, languageControl }: {
-  error: string
-  status: string
+  error: UiMessage
+  status: BackendMessage | null
   busy: boolean
   onUnlock: (password: string) => void
   onRecover: () => void
@@ -26,7 +33,7 @@ export function LoginPage({ error, status, busy, onUnlock, onRecover, onChoose, 
       {languageControl}
     </div>
     <h2>{t("欢迎回来")}</h2>
-    <p>{["离开窗口过久，保险箱已自动锁定", "已创建新仓库，请使用备份时的密码解锁。"].includes(status) ? message(status) : t("输入密码，继续访问你的保险箱。")}</p>
+    <p>{status && loginMessages.has(status.code) ? message(status) : t("输入密码，继续访问你的保险箱。")}</p>
     <form onSubmit={submit}>
       <label>{t("登录密码")}<Input id="login" name="password" type="password" autoComplete="current-password" placeholder={t("输入密码")} required /></label>
       <FormError message={error} />

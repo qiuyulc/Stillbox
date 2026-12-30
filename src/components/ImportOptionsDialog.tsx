@@ -1,3 +1,5 @@
+import type { UiMessage } from '../lib/i18n/messages'
+import { errorMessage } from '../lib/vault-api'
 import { useI18n } from '../lib/i18n'
 import { Check, Copy, FolderLock, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -23,7 +25,7 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
   const [move, setMove] = useState(false)
   const [busy, setBusy] = useState(false)
   const [receipt, setReceipt] = useState<ImportReceipt | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
 
   useEffect(() => {
     const element = dialog.current
@@ -36,11 +38,11 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
     if (pending.current || receipt) return
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       setReceipt(await onConfirm(move))
     } catch (cause) {
-      setError(typeof cause === 'string' ? cause : t("无法确认操作结果，请检查原件和仓库后再重试。"))
+      setError(errorMessage(cause, "无法确认操作结果，请检查原件和仓库后再重试。"))
     } finally {
       pending.current = false
       setBusy(false)

@@ -1,3 +1,4 @@
+import type { UiMessage } from '../../lib/i18n/messages'
 import { useI18n } from '../../lib/i18n'
 import { canPreview } from '../../lib/preview-formats'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
@@ -24,7 +25,7 @@ function EntryNameDialog({ entry, close, save }: { entry?: Entry; close: () => v
   const fieldId = useId()
   const errorId = useId()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
   const initialSelection = useRef(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -38,7 +39,7 @@ function EntryNameDialog({ entry, close, save }: { entry?: Entry; close: () => v
     }
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       if (await save(name)) close()
       else setError(t(entry ? "未能完成重命名，请重试" : "暂时无法创建文件夹，请重试。"))

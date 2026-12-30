@@ -1,8 +1,9 @@
+import type { BackendMessage, UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import { ArchiveRestore, Clock3, FolderOpen, HardDrive, MoreHorizontal, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from './ui/button'
-import { vaultApi } from '../lib/vault-api'
+import { errorMessage, vaultApi } from '../lib/vault-api'
 import type { RecentRepository, RepositoryScan, TransferUpdate } from '../lib/vault-api'
 import { isMac } from '../lib/vault-shortcuts'
 import { TransferProgress } from './TransferProgress'
@@ -16,7 +17,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
   choose: (relocateFrom?: string) => Promise<boolean>
   forget: (path: string) => Promise<RecentRepository[]>
   open: (path: string) => Promise<boolean>
-  trash: (path: string) => Promise<{ state: unknown; moved: boolean; warning: string | null }>
+  trash: (path: string) => Promise<{ state: unknown; moved: boolean; warning: BackendMessage | null }>
   restore: (source: string, parent: string, progress: (value: TransferUpdate) => void) => Promise<boolean>
 }) {
   const { t, message } = useI18n()
@@ -33,7 +34,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
   const [menu, setMenu] = useState<{ path: string; right: number; edge: number; above: boolean } | null>(null)
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const cancelTrash = useRef<HTMLButtonElement>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
 
   useEffect(() => {
     const element = dialog.current
@@ -100,7 +101,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
     task.current = kind
     setMenu(null)
     setBusy(kind)
-    setError('')
+    setError(null)
     try {
       if (kind === 'scan') {
         const found = await scan()
@@ -123,7 +124,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
         setRecent(await forget(path!))
       } else if (kind === 'open' ? await open(path!) : await choose(path)) onClose()
     } catch (err) {
-      setError(typeof err === 'string' ? err : t("未能完成操作，请检查仓库是否可访问。"))
+      setError(errorMessage(err, "未能完成操作，请检查仓库是否可访问。"))
       if (kind === 'open') {
         const updated = await listRecent().catch(() => null)
         if (updated) setRecent(updated)
@@ -233,7 +234,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
     {menu && !confirmation && <div id={menuId} ref={menuElement} className="context-menu repository-action-menu"
       style={{ right: menu.right, ...(menu.above ? { bottom: menu.edge } : { top: menu.edge }) }}>
       <Button type="button" variant="ghost" className="context-danger" onClick={() => {
-        setError('')
+        setError(null)
         setConfirmation(menu.path)
         setMenu(null)
       }}>

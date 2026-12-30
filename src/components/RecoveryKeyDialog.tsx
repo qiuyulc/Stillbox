@@ -1,3 +1,5 @@
+import type { UiMessage } from '../lib/i18n/messages'
+import { errorMessage } from '../lib/vault-api'
 import { useI18n } from '../lib/i18n'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
@@ -14,14 +16,14 @@ export function RecoveryKeyDialog({ onClose, onRegenerate }: {
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
   const [words, setWords] = useState<string[]>([])
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
   const complete = words.length === 12
 
   async function regenerate() {
     if (pending.current || complete) return
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       const phrase = await onRegenerate()
       const next = typeof phrase === 'string' ? phrase.trim().split(/\s+/) : []
@@ -31,7 +33,7 @@ export function RecoveryKeyDialog({ onClose, onRegenerate }: {
       }
       setWords(next)
     } catch (error) {
-      setError(typeof error === 'string' ? error : t("无法完成重置。请保持保险箱解锁后重试。"))
+      setError(errorMessage(error, "无法完成重置。请保持保险箱解锁后重试。"))
     } finally {
       pending.current = false
       setBusy(false)

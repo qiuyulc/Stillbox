@@ -1,3 +1,4 @@
+import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import { Check, ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, HardDrive } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -12,7 +13,7 @@ type Props = {
   entries: Entry[]
   items: Entry[]
   sourceParent: string | null
-  error?: string
+  error?: UiMessage
   onClose: () => void
   onCreateFolder: (name: string, parent: string | null) => Promise<Entry[] | null>
   onMove: (target: string | null) => Promise<unknown>

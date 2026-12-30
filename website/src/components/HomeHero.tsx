@@ -1,10 +1,7 @@
 import { PrivatePrint } from './PrivatePrint'
 import type { Locale } from '../types'
 import { Icon } from './Icons'
-import { github } from './SiteLayout'
-
-export const release = github + '/releases/tag/v0.1.5'
-export const download = github + '/releases/download/v0.1.5/Stillbox_0.1.5_aarch64.dmg'
+import { download, release, tag } from '../release'
 
 export function HomeHero({ lang, onPlay }: { lang: Locale; onPlay: () => void }) {
   const zh = lang === 'zh-CN'
@@ -57,7 +54,7 @@ export function DownloadActions({ zh, onPlay }: { zh: boolean; onPlay?: () => vo
       </a>}
     </div>
     <p className="compatibility">
-      <a href={release}>{zh ? 'v0.1.5 预发行版' : 'v0.1.5 pre-release'}</a>
+      <a href={release}>{tag} {zh ? '预发行版' : 'pre-release'}</a>
       {' · '}{zh ? '仅限 Apple 芯片 · 未经 Apple 公证' : 'Apple silicon only · Not notarized by Apple'}
       {' · '}
       <a className="install-help" href={zh ? './guide.html#first-open' : './guide-en.html#first-open'}>

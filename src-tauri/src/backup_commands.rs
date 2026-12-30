@@ -1,36 +1,34 @@
+use crate::messages::Message;
 use crate::{transfer, vault_backup, vault_state::Backend};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
 };
-use tauri::State;
+use tauri::{Emitter, Manager};
 
 #[tauri::command]
 pub(crate) async fn backup_vault(
     parent: PathBuf,
     expected_repository: PathBuf,
     on_progress: tauri::ipc::Channel<transfer::TransferProgress>,
-    state: State<'_, Arc<Mutex<Backend>>>,
-) -> Result<PathBuf, String> {
-    let shared = state.inner().clone();
+    handle: tauri::AppHandle,
+) -> Result<PathBuf, Message> {
+    let shared = handle.state::<Arc<Mutex<Backend>>>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let app = shared.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        let mut app = shared.lock().map_err(|_| Message::VaultUnavailable)?;
         if app.repository != expected_repository {
-            return Err("当前仓库已切换，请重新选择备份位置".into());
+            return Err(Message::BackupRepositoryChanged);
         }
-        let key = app
-            .key
-            .as_ref()
-            .ok_or_else(|| "保险箱尚未解锁".to_string())?;
-        vault_backup::create(
-            &app.repository,
-            &parent,
-            key,
-            &mut transfer::Progress::new(Some(on_progress)),
-        )
+        let mut job = transfer::Job::begin(&mut app, Some(on_progress))?;
+        drop(app);
+        let result = vault_backup::create(&job.repository, &parent, &job.key, &mut job.progress);
+        let mut app = shared.lock().map_err(|_| Message::VaultUnavailable)?;
+        job.finish(&mut app, result, Message::BackgroundBackupCompleted, |message| {
+            let _ = handle.emit_to("main", "vault-transfer-ended", message);
+        })
     })
     .await
-    .map_err(|_| "未能完成保险箱备份".to_string())?
+    .map_err(|_| Message::BackupFailed)?
 }
 
 #[tauri::command]
@@ -38,7 +36,7 @@ pub(crate) async fn restore_vault_backup(
     source: PathBuf,
     parent: PathBuf,
     on_progress: tauri::ipc::Channel<transfer::TransferProgress>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, Message> {
     tauri::async_runtime::spawn_blocking(move || {
         vault_backup::restore(
             &source,
@@ -47,5 +45,5 @@ pub(crate) async fn restore_vault_backup(
         )
     })
     .await
-    .map_err(|_| "未能从备份创建新仓库".to_string())?
+    .map_err(|_| Message::BackupRestoreFailed)?
 }

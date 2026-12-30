@@ -1,3 +1,4 @@
+import type { UiMessage } from './i18n/messages'
 import { createContext, useContext } from 'react'
 import type { AppLanguage } from './locales'
 
@@ -5,7 +6,7 @@ type TranslationValue = string | number
 type LocaleStrings = {
   locale: AppLanguage
   t: (key: string, ...values: TranslationValue[]) => string
-  message: (value: string) => string
+  message: (value: UiMessage) => string
 }
 
 // One stable context for all consumers, including components mounted after a dev refresh.

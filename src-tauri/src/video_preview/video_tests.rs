@@ -70,10 +70,11 @@ fn loopback_head_seek_full_and_lock() {
             }],
         }),
         private_view: false,
-        status: String::new(),
-        error: String::new(),
+        status: None,
+        error: None,
         recovery_code: None,
         video_chunks: HashMap::new(),
+        active_transfer: Default::default(),
         preview_generation: 0,
         http_tokens: HashMap::new(),
     };

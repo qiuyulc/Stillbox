@@ -4,9 +4,15 @@
 
 简体中文 · [English](README.en.md)
 
-**[下载 Stillbox v0.1.5](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.5)** · [查看所有版本](https://github.com/qiuyulc/Stillbox/releases)
+**[下载 Stillbox v0.1.6](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.6)** · [查看所有版本](https://github.com/qiuyulc/Stillbox/releases)
 
-仅适用于 Apple 芯片 Mac（arm64）。此版本为预发行版，未经 Apple 公证。在发布页的 **Assets** 下下载 `Stillbox_0.1.5_aarch64.dmg`；`Source code` 不是安装包。
+仅支持 Apple 芯片 Mac（arm64）。这是未经 Apple 公证的预发行版。请在发布页的 **Assets** 下下载 `Stillbox_0.1.6_aarch64.dmg`。首次安装可参考[图文指南](https://qiuyulc.github.io/Stillbox/guide.html)。
+
+## 0.1.6 更新
+
+- 浏览大目录时，列表只渲染可见区域附近的文件。滚动后仍可按住 Shift 跨屏连续选择。
+- 切换中英文时，传输状态和错误提示同步切换，文件名与路径保持原样。
+- 锁定后，已确认的锁入、恢复到明文位置和备份任务继续执行。锁定页会提示任务结果。
 
 ![Stillbox 的文件列表与图片缩略图](docs/screenshots/workspace-zh-CN.png)
 
@@ -20,7 +26,7 @@
 
 ## 快速开始
 
-如果你拿到的是与源码对应的 **Apple 芯片（arm64）DMG**，打开后把 Stillbox 拖进「应用程序」。没有安装包时可[从源码运行](#从源码运行)。本地测试包可能未经过 Apple 公证。
+打开 DMG，把左侧的 Stillbox 拖到右侧的「应用程序」文件夹，再从「应用程序」启动。升级前请等传输完成并退出旧版。
 
 1. **创建仓库。** 选一个空文件夹，设置密码，把 **12 个恢复助记词**存到安全的地方，不要和仓库放在一起。
 2. **锁入一份测试文件。** 拖到文件列表，或点「锁入文件」。先选「保留原件」，再试一次预览和恢复。
@@ -30,7 +36,7 @@
 
 - **预览。** 支持常见图片、纯文本、PDF 和 MP4／WebM。图片、文本和 PDF 的内存预览上限为 16 MiB。macOS 使用系统 PDFKit 预览，支持带打开密码的 PDF、翻页和缩放，无需插件或联网。视频分片读取、默认静音，能否播放取决于系统解码。压缩包、安装包等仍能锁入，但不提供内置预览。
 - **分开存放。** 可以建立和切换多个仓库。同一仓库内的「私密目录」不出现在普通列表和搜索里，进入时要重新输入当前仓库的密码。它不是第二层加密。
-- **锁定。** 可以手动锁定，也可以在设置里选择离开窗口多久后自动锁定。
+- **锁定。** 可以手动锁定，也可以在设置里选择离开窗口多久后自动锁定。锁定后，已确认的锁入、恢复或备份会继续执行。工作区和预览立即关闭，后台任务保留完成传输所需的密钥副本，任务结束时清除。传输结束后可重新解锁或切换仓库。
 - **原件。** 锁入默认保留原件；也可选择在加密副本校验并保存后将原件移到废纸篓。移到废纸篓不是安全擦除。留在原位置、废纸篓或恢复目录里的明文不受保险箱保护。
 
 ## 加密方式与保护边界
@@ -46,6 +52,8 @@ Stillbox 使用**信封加密**。每个仓库生成一把随机的 **256 位数
 用「设置 → 备份保险箱」把完整的加密备份存到另一块盘。用「切换仓库 → 从备份恢复」创建新仓库，不会覆盖旧仓库；用**制作备份时的密码**解锁。后来在原仓库里改密码或重置助记词，不会更新旧备份里的凭据。
 
 助记词能重置**仍然存在的仓库**的密码，不能找回已丢失或已删除的仓库文件。
+
+0.1.6 仍使用原有仓库格式。创建或恢复备份时，备份清单（`.stillbox-backup.json`）上限为 64 MiB。此限制只适用于清单文件，与备份总大小无关。
 
 <details>
 <summary>更多截图</summary>
@@ -66,7 +74,8 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-- 测试：`cargo test --locked --manifest-path src-tauri/Cargo.toml`
+- 前端测试：`pnpm test`
+- 后端测试：`cargo test --locked --manifest-path src-tauri/Cargo.toml`
 - 本地构建：`pnpm tauri build --bundles dmg`，默认输出到 `src-tauri/target/release/bundle/dmg/`；本地构建不等于已完成 Apple 开发者签名和公证。
 
 ## 许可证

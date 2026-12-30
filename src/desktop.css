@@ -136,10 +136,9 @@
   .desktop-main .list .row .row-action span{display:none}
   .desktop-main .desktop-file-date{font-size:10px}
 }
-.desktop-main .list{padding:0}
-.desktop-main .list .row{height:34px;padding-block:0;border-bottom:1px solid var(--line-faint)}
-.desktop-main .vault-search-matches .list .row{height:44px}
-.desktop-main .list .row:nth-child(even){background:var(--desktop-stripe)}
+.desktop-main .list{padding:0;overflow-anchor:none}
+.desktop-main .list .row{padding-block:0;border-bottom:1px solid var(--line-faint)}
+.desktop-main .list .row.striped{background:var(--desktop-stripe)}
 .desktop-main .list .row:hover,.desktop-main .list .row.sel{background:var(--desktop-active)}
 .desktop-main .list .row:focus-within{box-shadow:inset 2px 0 var(--accent)}
 .desktop-file-name{display:flex;align-items:center;gap:8px;min-width:0}

@@ -1,3 +1,4 @@
+use crate::messages::Message;
 use crate::vault_state::Backend;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -170,11 +171,12 @@ pub fn observe(app: &AppHandle) {
             if backend.key.is_some() {
                 backend.locked();
                 backend.clear_messages();
-                backend.status = "离开窗口过久，保险箱已自动锁定".into();
+                backend.status = Some(Message::FocusLocked);
                 let snapshot = backend.snapshot();
-                drop(backend);
                 drop(timing);
+                // Publish the locked state before any background completion event.
                 let _ = handle.emit_to("main", "vault-focus-locked", snapshot);
+                drop(backend);
                 timing = focus.timing.lock().unwrap();
             }
         }

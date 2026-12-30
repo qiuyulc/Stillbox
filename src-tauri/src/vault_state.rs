@@ -1,3 +1,4 @@
+use crate::messages::Message;
 use crate::{
     repositories::startup_repository, vault_storage::read_meta, video_preview::ChunkOffsets,
 };
@@ -44,10 +45,11 @@ pub(crate) struct Backend {
     pub(crate) key: Option<Zeroizing<[u8; 32]>>,
     pub(crate) index: Option<VaultIndex>,
     pub(crate) private_view: bool,
-    pub(crate) status: String,
-    pub(crate) error: String,
+    pub(crate) status: Option<Message>,
+    pub(crate) error: Option<Message>,
     pub(crate) recovery_code: Option<RecoveryPhrase>,
     pub(crate) video_chunks: HashMap<String, ChunkOffsets>,
+    pub(crate) active_transfer: std::sync::Weak<std::sync::atomic::AtomicBool>,
     pub(crate) preview_generation: u64,
     pub(crate) http_tokens: HashMap<String, String>,
 }
@@ -61,19 +63,23 @@ impl Backend {
             key: None,
             index: None,
             private_view: false,
-            status: String::new(),
-            error: String::new(),
+            status: None,
+            error: None,
             recovery_code: None,
             video_chunks: HashMap::new(),
+            active_transfer: Default::default(),
             preview_generation: 0,
             http_tokens: HashMap::new(),
         }
     }
     pub(crate) fn clear_messages(&mut self) {
-        self.status.clear();
-        self.error.clear();
+        self.status = None;
+        self.error = None;
     }
     pub(crate) fn locked(&mut self) {
+        if let Some(connected) = self.active_transfer.upgrade() {
+            connected.store(false, std::sync::atomic::Ordering::Release);
+        }
         self.preview_generation = self.preview_generation.wrapping_add(1);
         if let Some(key) = self.key.as_mut() {
             key.zeroize();
@@ -124,14 +130,18 @@ impl Backend {
                 .recovery_code
                 .as_ref()
                 .map(|phrase| phrase.0.to_string()),
-            status: self.status.clone(),
+            status: if !unlocked && self.active_transfer.strong_count() != 0 {
+                Some(Message::TransferLocked)
+            } else {
+                self.status.clone()
+            },
             error: self.error.clone(),
         }
     }
 
-    pub(crate) fn switch_directory_view(&mut self, private: bool) -> Result<UiState, String> {
+    pub(crate) fn switch_directory_view(&mut self, private: bool) -> Result<UiState, Message> {
         if self.key.is_none() || self.index.is_none() {
-            return Err("请先解锁保险箱".into());
+            return Err(Message::UnlockRequired);
         }
         if self.private_view != private {
             self.preview_generation = self.preview_generation.wrapping_add(1);
@@ -140,12 +150,11 @@ impl Backend {
         }
         self.private_view = private;
         self.clear_messages();
-        self.status = if private {
-            "已进入私密目录"
+        self.status = Some(if private {
+            Message::PrivateViewEntered
         } else {
-            "已返回普通文件"
-        }
-        .into();
+            Message::PublicViewEntered
+        });
         Ok(self.snapshot())
     }
 
@@ -159,14 +168,14 @@ impl Backend {
         (belongs_to_private(index, entry) == Some(self.private_view)).then_some(entry)
     }
 
-    pub(crate) fn resolve_directory(&self, id: Option<String>) -> Result<Option<String>, String> {
+    pub(crate) fn resolve_directory(&self, id: Option<String>) -> Result<Option<String>, Message> {
         if self.key.is_none() || self.index.is_none() {
-            return Err("请先解锁保险箱".into());
+            return Err(Message::UnlockRequired);
         }
         match id {
             None => Ok(self.private_view.then(|| PRIVATE_PARENT.to_string())),
             Some(id) if self.scoped_entry(&id).is_some_and(|folder| folder.is_dir) => Ok(Some(id)),
-            Some(_) => Err("目标文件夹不在当前目录视图".into()),
+            Some(_) => Err(Message::DestinationOutsideView),
         }
     }
 
@@ -183,8 +192,8 @@ pub(crate) struct UiState {
     pub(crate) private_view: bool,
     pub(crate) entries: Vec<VaultEntry>,
     pub(crate) recovery_code: Option<String>,
-    pub(crate) status: String,
-    pub(crate) error: String,
+    pub(crate) status: Option<Message>,
+    pub(crate) error: Option<Message>,
 }
 // Kept only in memory and serialized to the requesting window once after rotation.
 pub(crate) struct RecoveryPhrase(pub(crate) Zeroizing<String>);
@@ -198,6 +207,8 @@ impl Serialize for RecoveryPhrase {
 pub(crate) struct PreviewResult {
     pub(crate) kind: String,
     pub(crate) content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) message: Option<Message>,
     pub(crate) name: String,
 }
 
@@ -206,22 +217,6 @@ pub(crate) fn get_state(state: State<'_, Arc<Mutex<Backend>>>) -> UiState {
     state.lock().unwrap().snapshot()
 }
 
-pub(crate) fn collect_descendant_ids(index: &VaultIndex, root: &str) -> Vec<String> {
-    let mut ids = vec![root.to_string()];
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for e in &index.entries {
-            if let Some(parent) = &e.parent {
-                if ids.contains(parent) && !ids.contains(&e.id) {
-                    ids.push(e.id.clone());
-                    changed = true;
-                }
-            }
-        }
-    }
-    ids
-}
 pub(crate) fn belongs_to_private(index: &VaultIndex, entry: &VaultEntry) -> Option<bool> {
     let mut parent = entry.parent.as_deref();
     let mut remaining = index.entries.len();
@@ -244,22 +239,7 @@ pub(crate) fn belongs_to_private(index: &VaultIndex, entry: &VaultEntry) -> Opti
 }
 
 pub(crate) fn subtree_ids<'a>(index: &'a VaultIndex, root: &'a str) -> HashSet<&'a str> {
-    let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
-    for entry in &index.entries {
-        if let Some(parent) = entry.parent.as_deref() {
-            children.entry(parent).or_default().push(entry.id.as_str());
-        }
-    }
-    let mut subtree = HashSet::new();
-    let mut pending = vec![root];
-    while let Some(parent) = pending.pop() {
-        if subtree.insert(parent) {
-            if let Some(branch) = children.get(parent) {
-                pending.extend(branch.iter().copied());
-            }
-        }
-    }
-    subtree
+    crate::vault_tree::descendants(index, [root]).0
 }
 
 fn private_ids(index: &VaultIndex) -> HashSet<&str> {

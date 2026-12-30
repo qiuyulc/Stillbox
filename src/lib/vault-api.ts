@@ -1,3 +1,4 @@
+import type { BackendMessage, UiMessage } from './i18n/messages'
 import { Channel, invoke } from '@tauri-apps/api/core'
 
 export type Entry = {
@@ -16,15 +17,17 @@ export type VaultState = {
   private_view: boolean
   entries: Entry[]
   recovery_code: string | null
-  error: string
-  status: string
+  error: UiMessage
+  status: BackendMessage | null
 }
 
 export type PasswordInput = { password: string; confirm: string }
 export type RecoveryInput = PasswordInput & { recovery: string }
 export type PasswordChange = PasswordInput & { current: string }
 export type FolderId = string | null
-export type Preview = { kind: 'text' | 'image' | 'video' | 'pdf' | 'message' | 'folder'; content: string; name: string }
+export type Preview =
+  | { kind: 'text' | 'image' | 'video' | 'pdf' | 'folder'; content: string; name: string }
+  | { kind: 'message'; message: BackendMessage; name: string }
 export type PdfPageResult = { kind: 'page'; pages: number; image: string } | { kind: 'passwordRequired' | 'wrongPassword' }
 export type TransferUpdate = {
   phase: 'preparingImport' | 'encrypting' | 'verifyingImport' | 'finishingImport' | 'trashingOriginals' |
@@ -59,7 +62,7 @@ export const vaultApi = {
   listRecentRepositories: () => invoke<RecentRepository[]>('list_recent_repositories'),
   forgetRecentRepository: (path: string) => invoke<RecentRepository[]>('forget_recent_repository', { path }),
   trashRepository: (path: string, expectedRepository: string) =>
-    invoke<{ state: VaultState | null; moved: boolean; warning: string | null }>('trash_repository', { path, expectedRepository }),
+    invoke<{ state: VaultState | null; moved: boolean; warning: BackendMessage | null }>('trash_repository', { path, expectedRepository }),
   findRepositories: () => invoke<RepositoryScan | null>('find_repositories', { locale: fileDialogLocale }),
   pickFiles: () => invoke<string[]>('pick_files', { locale: fileDialogLocale }),
   pickFolder: () => invoke<string | null>('pick_folder', { locale: fileDialogLocale }),
@@ -93,6 +96,4 @@ export const vaultApi = {
   closeVideo: (url: string) => invoke<void>('close_video_url', { url }),
 }
 
-export function errorMessage(reason: unknown) {
-  return reason instanceof Error ? reason.message : String(reason)
-}
+export { errorMessage } from './i18n/messages'

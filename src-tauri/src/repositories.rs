@@ -1,5 +1,6 @@
+use crate::messages::Message;
 use crate::{
-    dialogs::file_dialog_title,
+    dialogs::file_dialog_titles,
     file_operations::move_to_system_trash, focus_lock, vault_backup,
     vault_state::{Backend, UiState},
     vault_storage::{atomic_write, lock_metadata, read_meta, INDEX_MAGIC},
@@ -49,19 +50,11 @@ pub(crate) async fn choose_repository(
     state: State<'_, Arc<Mutex<Backend>>>,
     focus: State<'_, focus_lock::FocusLock>,
     window: tauri::WebviewWindow,
-) -> Result<Option<UiState>, String> {
+) -> Result<Option<UiState>, Message> {
     let title = if relocate_from.is_some() {
-        file_dialog_title(
-            locale.as_deref(),
-            "重新定位已有仓库",
-            "Relocate Existing Vault",
-        )
+        file_dialog_titles(locale.as_deref()).dialog_relocate_repository.as_str()
     } else {
-        file_dialog_title(
-            locale.as_deref(),
-            "选择保险箱仓库目录",
-            "Choose Vault Folder",
-        )
+        file_dialog_titles(locale.as_deref()).dialog_choose_repository.as_str()
     };
     let directory = {
         let _dialog = focus.file_dialog();
@@ -86,18 +79,18 @@ pub(crate) async fn choose_repository(
         .map(Some)
     })
     .await
-    .map_err(|_| "无法切换仓库".to_string())?
+    .map_err(|_| Message::RepositorySwitchFailed)?
 }
 
 #[tauri::command]
 pub(crate) async fn open_existing_repository(
     path: PathBuf,
     state: State<'_, Arc<Mutex<Backend>>>,
-) -> Result<UiState, String> {
+) -> Result<UiState, Message> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || switch_repository(&state, path, true, None))
         .await
-        .map_err(|_| "无法切换仓库".to_string())?
+        .map_err(|_| Message::RepositorySwitchFailed)?
 }
 
 fn switch_repository(
@@ -105,31 +98,32 @@ fn switch_repository(
     path: PathBuf,
     existing_only: bool,
     relocate_from: Option<&Path>,
-) -> Result<UiState, String> {
-    let mut app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+) -> Result<UiState, Message> {
+    let mut app = state.lock().map_err(|_| Message::VaultUnavailable)?;
+    app.ensure_idle()?;
     let path =
-        fs::canonicalize(path).map_err(|_| "仓库目录不可用，请确认磁盘已连接".to_string())?;
+        fs::canonicalize(path).map_err(|_| Message::RepositoryUnavailable)?;
     if !path.is_dir() {
-        return Err("请选择一个仓库目录".into());
+        return Err(Message::RepositoryFolderRequired);
     }
     if vault_backup::is_archive(&path) {
-        return Err("这是备份，请使用「从备份恢复」。".into());
+        return Err(Message::RepositoryIsBackup);
     }
     let markers = has_repository_markers(&path);
     let meta = if markers {
-        Some(read_meta(&path).map_err(|_| "仓库元数据无法读取，请检查完整性和权限".to_string())?)
+        Some(read_meta(&path).map_err(|_| Message::RepositoryMetadataInvalid)?)
     } else if existing_only
         || path
             .join("vault.meta")
             .try_exists()
-            .map_err(|e| e.to_string())?
+            .map_err(Message::system)?
         || path
             .join("index.dat")
             .try_exists()
-            .map_err(|e| e.to_string())?
+            .map_err(Message::system)?
     {
         return Err(
-            "没有找到完整的 Stillbox 仓库，请选择包含 vault.meta 和 index.dat 的目录".into(),
+            Message::RepositoryIncomplete,
         );
     } else {
         None
@@ -146,7 +140,7 @@ fn switch_repository(
     app.clear_messages();
     app.repository = path;
     app.meta = meta;
-    app.status = "已切换仓库".into();
+    app.status = Some(Message::RepositorySwitched);
     // Location choices are stored locally; only initialized repositories enter recents.
     if relocate_from.is_none() {
         persist_config(&app.repository, app.meta.is_some());
@@ -155,10 +149,10 @@ fn switch_repository(
 }
 
 #[tauri::command]
-pub(crate) async fn list_recent_repositories() -> Result<Vec<RecentRepository>, String> {
+pub(crate) async fn list_recent_repositories() -> Result<Vec<RecentRepository>, Message> {
     tauri::async_runtime::spawn_blocking(|| read_recent_repositories(&config_path()))
         .await
-        .map_err(|_| "无法读取最近使用的仓库".to_string())
+        .map_err(|_| Message::RecentsReadFailed)
 }
 
 fn read_recent_repositories(path: &Path) -> Vec<RecentRepository> {
@@ -182,25 +176,25 @@ fn read_recent_repositories(path: &Path) -> Vec<RecentRepository> {
 pub(crate) async fn forget_recent_repository(
     path: PathBuf,
     state: State<'_, Arc<Mutex<Backend>>>,
-) -> Result<Vec<RecentRepository>, String> {
+) -> Result<Vec<RecentRepository>, Message> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let config_file = config_path();
         {
-            let app = state.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+            let app = state.lock().map_err(|_| Message::VaultUnavailable)?;
             update_repository_config(&config_file, &app.repository, false, Some(&path))?;
         }
         Ok(read_recent_repositories(&config_file))
     })
     .await
-    .map_err(|_| "无法移除最近使用记录".to_string())?
+    .map_err(|_| Message::RecentRemoveFailed)?
 }
 
 #[derive(Serialize)]
 pub(crate) struct TrashRepositoryResult {
     state: Option<UiState>,
     moved: bool,
-    warning: Option<String>,
+    warning: Option<Message>,
 }
 
 #[tauri::command]
@@ -208,24 +202,25 @@ pub(crate) async fn trash_repository(
     path: PathBuf,
     expected_repository: PathBuf,
     state: State<'_, Arc<Mutex<Backend>>>,
-) -> Result<TrashRepositoryResult, String> {
+) -> Result<TrashRepositoryResult, Message> {
     if !cfg!(target_os = "macos") {
-        return Err("此平台尚不支持在 Stillbox 内移走整个仓库。".into());
+        return Err(Message::TrashRepositoryUnsupported);
     }
     let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut app = shared.lock().map_err(|_| "保险箱状态不可用".to_string())?;
+        let mut app = shared.lock().map_err(|_| Message::VaultUnavailable)?;
+        app.ensure_idle()?;
         trash_selected_repository(
             &mut app, &path, &expected_repository, &config_path(),
             &default_repository(), move_to_system_trash,
         )
     })
     .await
-    .map_err(|_| "无法确认仓库是否已移到废纸篓，请先检查原位置。".to_string())?
+    .map_err(|_| Message::TrashRepositoryUnconfirmed)?
 }
 
-fn validate_trashable_repository(path: &Path) -> Result<(), String> {
-    let invalid = || "只能移走独立的 Stillbox 仓库文件夹；不会移动备份或包含其他文件的目录。".to_string();
+fn validate_trashable_repository(path: &Path) -> Result<(), Message> {
+    let invalid = || Message::TrashRepositoryInvalid;
     let metadata = fs::symlink_metadata(path).map_err(|_| invalid())?;
     if !metadata.is_dir() || is_alias(&metadata)
         || path.parent().is_none_or(|parent| {
@@ -277,13 +272,13 @@ fn trash_selected_repository(
     config: &Path,
     default: &Path,
     move_to_trash: impl FnOnce(&Path) -> Result<(), ()>,
-) -> Result<TrashRepositoryResult, String> {
+) -> Result<TrashRepositoryResult, Message> {
     if app.repository != expected_repository {
-        return Err("当前仓库已切换，请重新确认要移走的仓库。".into());
+        return Err(Message::TrashRepositoryChanged);
     }
     let current = app.repository.canonicalize().as_deref().ok() == Some(path);
     if !current && !load_config_at(config).is_some_and(|c| c.recent_paths().iter().any(|p| p == path)) {
-        return Err("只能移走当前仓库或最近使用的仓库。".into());
+        return Err(Message::TrashRepositoryNotRecent);
     }
     validate_trashable_repository(path)?;
     // Serialize against another instance's metadata writes; do not follow an unvalidated lock link.
@@ -306,7 +301,7 @@ fn trash_selected_repository(
         return Ok(TrashRepositoryResult {
             state: current.then(|| app.snapshot()),
             moved: false,
-            warning: Some("无法将仓库移到废纸篓。请检查磁盘权限和废纸篓是否可用。".into()),
+            warning: Some(Message::TrashRepositoryFailed),
         });
     }
     if current {
@@ -314,7 +309,7 @@ fn trash_selected_repository(
         app.meta = None;
     }
     let warning = update_repository_config(config, &app.repository, false, Some(path)).err()
-        .map(|_| "仓库已移到废纸篓，但无法更新最近使用记录。".into());
+        .map(|_| Message::TrashRecentsUpdateFailed);
     Ok(TrashRepositoryResult {
         state: current.then(|| app.snapshot()),
         moved: true,
@@ -327,16 +322,12 @@ pub(crate) async fn find_repositories(
     locale: Option<String>,
     focus: State<'_, focus_lock::FocusLock>,
     window: tauri::WebviewWindow,
-) -> Result<Option<RepositoryScan>, String> {
+) -> Result<Option<RepositoryScan>, Message> {
     let directory = {
         let _dialog = focus.file_dialog();
         AsyncFileDialog::new()
             .set_parent(&window)
-            .set_title(file_dialog_title(
-                locale.as_deref(),
-                "选择要查找 Stillbox 仓库的目录",
-                "Choose Where to Search for Stillbox Vaults",
-            ))
+            .set_title(file_dialog_titles(locale.as_deref()).dialog_find_repositories.as_str())
             .pick_folder()
             .await
     };
@@ -355,7 +346,7 @@ pub(crate) async fn find_repositories(
         .map(Some)
     })
     .await
-    .map_err(|_| "无法完成查找".to_string())?
+    .map_err(|_| Message::RepositoryScanFailed)?
 }
 
 pub(crate) fn same_volume(root: &fs::Metadata, child: &fs::Metadata) -> bool {
@@ -398,11 +389,11 @@ fn scan_repositories(
     entry_limit: usize,
     match_limit: usize,
     time_limit: Duration,
-) -> Result<RepositoryScan, String> {
-    let root = fs::canonicalize(root).map_err(|_| "无法读取选中的目录".to_string())?;
-    let root_metadata = fs::metadata(&root).map_err(|_| "无法读取选中的目录".to_string())?;
+) -> Result<RepositoryScan, Message> {
+    let root = fs::canonicalize(root).map_err(|_| Message::ScanRootUnreadable)?;
+    let root_metadata = fs::metadata(&root).map_err(|_| Message::ScanRootUnreadable)?;
     let root_children =
-        fs::read_dir(&root).map_err(|_| "无法读取选中的目录，请检查访问权限".to_string())?;
+        fs::read_dir(&root).map_err(|_| Message::ScanPermissionDenied)?;
     let mut result = RepositoryScan {
         root: root.to_string_lossy().into_owned(),
         repositories: Vec::new(),
@@ -530,7 +521,7 @@ fn update_repository_config(
     repository: &Path,
     remember: bool,
     forget: Option<&Path>,
-) -> Result<(), String> {
+) -> Result<(), Message> {
     let mut recent = load_config_at(path)
         .map(AppConfig::recent_paths)
         .unwrap_or_default();
@@ -547,11 +538,11 @@ fn update_repository_config(
         recent_repositories: Some(recent),
     };
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|_| "无法保存最近使用记录".to_string())?;
+        fs::create_dir_all(parent).map_err(|_| Message::RecentsSaveFailed)?;
     }
     let bytes =
-        serde_json::to_vec_pretty(&config).map_err(|_| "无法保存最近使用记录".to_string())?;
-    atomic_write(path, &bytes).map_err(|_| "无法保存最近使用记录".to_string())
+        serde_json::to_vec_pretty(&config).map_err(|_| Message::RecentsSaveFailed)?;
+    atomic_write(path, &bytes).map_err(|_| Message::RecentsSaveFailed)
 }
 
 #[cfg(test)]

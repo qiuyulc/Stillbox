@@ -99,7 +99,8 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
         : preview.kind === 'pdf' ? <PdfPreview key={preview.id} id={preview.id} name={entry.name} />
         : preview.kind === 'video' ? <div className="video-notice"><VideoPlayer key={preview.id} id={preview.id} /><small>{t("在内存中分片读取，不生成临时明文文件。")}</small></div>
         : <div className="preview-message" role={preview.kind === 'error' ? 'alert' : 'status'}>
-          <FileText size={22} /><p>{'content' in preview && message(preview.content) || t("此文件暂不支持预览。")}</p>
+          <FileText size={22} /><p>{preview.kind === 'message' ? message(preview.message)
+            : preview.kind === 'error' ? message(preview.content) : t("此文件暂不支持预览。")}</p>
           <Button variant="vault" onClick={openInfo}>{t("查看文件信息")}</Button>
         </div>}
     </div>

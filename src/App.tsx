@@ -1,5 +1,6 @@
+import type { BackendMessage, UiMessage } from './lib/i18n/messages'
 import { listen } from '@tauri-apps/api/event'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { I18nProvider } from './lib/I18nProvider'
 import { LanguageSelector } from './components/LanguageSelector'
@@ -12,7 +13,8 @@ import { LoginPage } from './pages/LoginPage'
 import { RecoverPage } from './pages/RecoverPage'
 import { RecoveryBackupPage } from './pages/RecoveryBackupPage'
 import { SetupPage } from './pages/SetupPage'
-import { VaultPage } from './pages/VaultPage'
+
+const VaultPage = lazy(() => import('./pages/VaultPage').then(module => ({ default: module.VaultPage })))
 
 const pageFor = {
   login: '/login',
@@ -45,7 +47,7 @@ export default function App() {
 
 function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPreferences> }) {
   const [state, setState] = useState<VaultState | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
   const [busy, setBusy] = useState(false)
   const [repositoryPicker, setRepositoryPicker] = useState(false)
   const pending = useRef(false)
@@ -58,7 +60,7 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
     pending.current = true
     const request = ++revision.current
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       const next = await action()
       if (request !== revision.current) return null
@@ -81,24 +83,33 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
       if (disposed || payload.unlocked || payload.screen !== 'login') return
       revision.current++
       setRepositoryPicker(false)
-      setError('')
+      setError(null)
       setState(payload)
     }).catch(() => undefined)
-    return () => { disposed = true; void subscription.then(unlisten => unlisten?.()) }
+    const completion = listen<BackendMessage>('vault-transfer-ended', ({ payload }) => {
+      if (disposed) return
+      setState(previous => previous?.screen === 'login' ? { ...previous, status: payload } : previous)
+      setError(previous => previous && typeof previous !== 'string' && previous.code === 'transfer_locked' ? null : previous)
+    }).catch(() => undefined)
+    return () => {
+      disposed = true
+      void subscription.then(unlisten => unlisten?.())
+      void completion.then(unlisten => unlisten?.())
+    }
   }, [])
 
   useEffect(() => { void runSessionAction(loadStartupState) }, [runSessionAction])
 
   function clearError() {
-    setError('')
-    setState(previous => previous ? { ...previous, error: '' } : previous)
+    setError(null)
+    setState(previous => previous ? { ...previous, error: null } : previous)
   }
 
   async function changeRepository(action: () => Promise<VaultState | null>) {
     const next = await action()
     if (!next) return false
     revision.current++
-    setError('')
+    setError(null)
     setState(next)
     navigate(pageFor[next.screen], { replace: true })
     return true
@@ -120,13 +131,15 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
   }
 
   const workspace = screen === 'vault' ? (
-    <VaultPage key={state.repository + workspacePath} state={error ? { ...state, error } : state} onState={acceptWorkspaceState}
-      preferences={preferences} sessionBusy={busy || repositoryPicker} onChoose={() => setRepositoryPicker(true)} onLock={() => { void runSessionAction(vaultApi.lock) }}
-      onSetPrivate={async (value, password) => {
-        const changed = await runSessionAction(() => vaultApi.setPrivateView(value, state.repository, password), value)
-        if (changed) navigate(changed.private_view ? '/vault/private' : '/vault', { replace: true })
-        return Boolean(changed)
-      }} />
+    <Suspense fallback={<LoadingPage error="" onRetry={() => { void runSessionAction(loadStartupState) }} />}>
+      <VaultPage key={state.repository + workspacePath} state={error ? { ...state, error } : state} onState={acceptWorkspaceState}
+        preferences={preferences} sessionBusy={busy || repositoryPicker} onChoose={() => setRepositoryPicker(true)} onLock={() => { void runSessionAction(vaultApi.lock) }}
+        onSetPrivate={async (value, password) => {
+          const changed = await runSessionAction(() => vaultApi.setPrivateView(value, state.repository, password), value)
+          if (changed) navigate(changed.private_view ? '/vault/private' : '/vault', { replace: true })
+          return Boolean(changed)
+        }} />
+    </Suspense>
   ) : redirect
 
   return <>
@@ -180,7 +193,7 @@ function AppRoutes({ preferences }: { preferences: ReturnType<typeof useAppPrefe
         if (revision.current !== before) return false
         return changeRepository(async () => {
           const restored = await vaultApi.openRepository(path)
-          return { ...restored, status: '已创建新仓库，请使用备份时的密码解锁。' }
+          return { ...restored, status: { code: 'backup_restored' } }
         })
       }} />}
   </>

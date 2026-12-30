@@ -1,6 +1,7 @@
 import { useI18n } from '../../lib/i18n'
 import { useEffect, useMemo, useRef } from 'react'
 import { ArrowLeft, Check, Minus, Trash2, X, ChevronDown, ChevronRight, ChevronUp, Eye, File, FileImage, FileVideo, Folder, FolderInput, FolderOpen, Info, RotateCcw, SearchX } from 'lucide-react'
+import { useVaultWindow } from '../../hooks/useVaultWindow'
 import { useVaultDrop } from '../../hooks/useVaultDrop'
 import { canPreview } from '../../lib/preview-formats'
 import { formatFileSize } from '../../lib/format-file-size'
@@ -75,7 +76,7 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   const dateHeading = useRef<HTMLButtonElement>(null)
   const dropArea = useRef<HTMLElement>(null)
   const dropActive = useVaultDrop(dropArea, allowDrop, dropFiles)
-  const selectedIds = new Set(selectedEntries.map(entry => entry.id))
+  const selectedIds = useMemo(() => new Set(selectedEntries.map(entry => entry.id)), [selectedEntries])
   const multiple = !searchingAll && selectedIds.size > 1
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -130,8 +131,12 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   }
 
   const hasSearch = Boolean(search.trim())
+  const rows = useVaultWindow(listRef, entries.length, hasSearch)
+  const dateTimes = useMemo(() => new Intl.DateTimeFormat(locale, {
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }), [locale])
 
-  return <section ref={dropArea} className={'card files vault-work-pane vault-drop-area' + (hasSearch ? ' vault-search-matches' : '')}
+  return <section ref={dropArea} className="card files vault-work-pane vault-drop-area"
     onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
     <div className="vault-list-pathbar">
       {returnToSearch && <Button variant="vault" className="vault-return-search" disabled={busy} onClick={returnToSearch}>
@@ -175,7 +180,8 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
       <span aria-hidden="true" />
     </div>
     <div className="list" ref={listRef}>
-      {entries.length ? entries.map(entry => {
+      {rows.before > 0 && <div aria-hidden="true" style={{ height: rows.before }} />}
+      {entries.length ? entries.slice(rows.start, rows.end).map((entry, index) => {
         const Icon = iconFor(entry)
         const previewable = canPreview(entry)
         const ActionIcon = entry.is_dir ? ChevronRight : previewable ? Eye : Info
@@ -183,7 +189,8 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
         const added = Date.parse(entry.created_at)
         const validDate = Number.isFinite(added)
         return (
-        <div className={'row ' + (selectedIds.has(entry.id) ? 'sel' : '')} key={entry.id} tabIndex={0}
+        <div className={'row' + ((rows.start + index) % 2 ? ' striped' : '') + (selectedIds.has(entry.id) ? ' sel' : '')}
+          style={{ height: rows.height }} key={entry.id} tabIndex={0}
           aria-label={selectedIds.has(entry.id) ? t("已选中：{0}", entry.name) : entry.name}
           onClick={event => clickRow(entry, event)}
           onKeyDown={event => {
@@ -221,7 +228,7 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
           </div>
           <small className="desktop-file-size">{entry.is_dir ? '—' : formatFileSize(entry.size)}</small>
           {validDate
-            ? <time className="desktop-file-date" dateTime={entry.created_at} title={new Date(added).toLocaleString(locale)}>{dates.format(added)}</time>
+            ? <time className="desktop-file-date" dateTime={entry.created_at} title={dateTimes.format(added)}>{dates.format(added)}</time>
             : <span className="desktop-file-date">—</span>}
           {!batchMode && <Button variant="vault" className="row-action" aria-label={entry.is_dir ? t("打开 {0}", entry.name) : previewable ? t("预览 {0}", entry.name) : t("查看 {0} 的文件信息", entry.name)}
             onClick={event => {
@@ -242,6 +249,7 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
         <Button variant="vault" className="files-empty-action" disabled={busy}
           onClick={() => hasSearch ? setSearch('') : importFiles()}>{hasSearch ? t("清除搜索") : t("锁入文件")}</Button>
       </div>}
+      {rows.after > 0 && <div aria-hidden="true" style={{ height: rows.after }} />}
     </div>
     {dropActive && <div className="vault-drop-indicator" role="status">
       <span><FolderInput size={16} aria-hidden="true" />{t("松开后锁入当前目录")}</span>

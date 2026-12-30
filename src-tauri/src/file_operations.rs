@@ -1,7 +1,9 @@
+use crate::messages::Message;
 use crate::{
     repositories::{has_repository_markers, is_alias, same_volume},
     transfer::Progress,
-    vault_state::{VaultEntry, VaultIndex, PRIVATE_PARENT},
+    vault_tree::{self, MAX_TREE_DEPTH},
+    vault_state::{VaultEntry, VaultIndex},
     vault_storage::{encrypt_file_reporting, load_index, lock_metadata, save_index, sync_directory, CHUNK_SIZE, FILE_MAGIC},
 };
 use chacha20poly1305::{
@@ -18,12 +20,10 @@ use std::{
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-const MAX_TREE_DEPTH: usize = 96;
-
 pub(super) struct ImportReport {
     pub index: VaultIndex,
     pub moved: usize,
-    pub skipped: Vec<String>,
+    pub skipped: Vec<Message>,
 }
 
 struct Original {
@@ -39,7 +39,7 @@ pub(super) fn import_copies(
     key: &[u8; 32],
     move_originals: bool,
     progress: &mut Progress,
-) -> Result<ImportReport, String> {
+) -> Result<ImportReport, Message> {
     progress.stage("preparingImport", None, None);
     let _guard = lock_metadata(repository)?;
     let prior = load_index(repository, key)?;
@@ -67,15 +67,15 @@ fn import_verified(
     sources: &[String],
     parent: Option<String>,
     key: &[u8; 32],
-) -> Result<VaultIndex, String> {
+) -> Result<VaultIndex, Message> {
     import_copies(repository, sources, parent, key, false, &mut Progress::new(None)).map(|report| report.index)
 }
 
 #[cfg(test)]
 fn import_transaction(
     repository: &Path, sources: &[String], parent: Option<String>, key: &[u8; 32], index: VaultIndex,
-    commit: impl FnOnce(&VaultIndex) -> Result<(), String>,
-) -> Result<(VaultIndex, Vec<Original>), String> {
+    commit: impl FnOnce(&VaultIndex) -> Result<(), Message>,
+) -> Result<(VaultIndex, Vec<Original>), Message> {
     import_transaction_reporting(repository, sources, parent, key, index, &mut Progress::new(None), commit)
 }
 
@@ -86,62 +86,45 @@ fn import_transaction_reporting(
     key: &[u8; 32],
     mut index: VaultIndex,
     progress: &mut Progress,
-    commit: impl FnOnce(&VaultIndex) -> Result<(), String>,
-) -> Result<(VaultIndex, Vec<Original>), String> {
-    if let Some(parent) = &parent {
-        if parent != PRIVATE_PARENT
-            && !index
-                .entries
-                .iter()
-                .any(|entry| &entry.id == parent && entry.is_dir)
-        {
-            return Err("目标目录不存在，请重新选择".into());
-        }
-    }
-    let repo = fs::canonicalize(repository).map_err(|e| e.to_string())?;
+    commit: impl FnOnce(&VaultIndex) -> Result<(), Message>,
+) -> Result<(VaultIndex, Vec<Original>), Message> {
+    let depth = vault_tree::child_depth(&index, parent.as_deref())?;
+    let repo = fs::canonicalize(repository).map_err(Message::system)?;
     let data = repo.join("data");
-    fs::create_dir_all(&data).map_err(|e| e.to_string())?;
-    let metadata = fs::symlink_metadata(&data).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&data).map_err(Message::system)?;
+    let metadata = fs::symlink_metadata(&data).map_err(Message::system)?;
     if !metadata.is_dir() || is_alias(&metadata) {
-        return Err("保险箱数据目录不是有效的普通目录".into());
+        return Err(Message::InvalidDataDirectory);
     }
     let staged = tempfile::Builder::new()
         .prefix(".stillbox-import-")
         .tempdir_in(&data)
-        .map_err(|e| e.to_string())?;
+        .map_err(Message::system)?;
     let first = index.entries.len();
-    let mut names = index
+    let names = index
         .entries
         .iter()
         .map(|entry| (entry.parent.clone(), entry.name.clone()))
         .collect();
+    let mut batch = ImportBatch { names, staged: staged.path(), key, progress };
     let mut originals = Vec::<Original>::with_capacity(sources.len());
     for source in sources {
         let source = Path::new(source);
-        let source_metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
+        let source_metadata = fs::symlink_metadata(source).map_err(Message::system)?;
         if is_alias(&source_metadata) {
-            return Err("不会锁入符号链接或目录联接".into());
+            return Err(Message::ImportLink);
         }
-        let canonical = fs::canonicalize(source).map_err(|e| e.to_string())?;
+        let canonical = fs::canonicalize(source).map_err(Message::system)?;
         if canonical.starts_with(&repo) || repo.starts_with(&canonical) {
-            return Err("不能锁入仓库自身、仓库内容或包含仓库的上级目录".into());
+            return Err(Message::ImportRepository);
         }
         if originals.iter().any(|original| {
             canonical.starts_with(&original.path) || original.path.starts_with(&canonical)
         }) {
-            return Err("所选项目相互包含，请只选一次上级目录或选择独立文件".into());
+            return Err(Message::ImportOverlap);
         }
         let first_entry = index.entries.len();
-        collect(
-            &canonical,
-            parent.clone(),
-            &mut index,
-            &mut names,
-            staged.path(),
-            key,
-            0,
-            progress,
-        )?;
+        collect(&canonical, parent.clone(), &mut index, depth, &mut batch)?;
         originals.push(Original {
             path: canonical,
             id: index.entries[first_entry].id.clone(),
@@ -158,7 +141,7 @@ fn import_transaction_reporting(
         if let Some(storage) = &entry.storage_name {
             let target = data.join(storage);
             rename_noreplace(&staged.path().join(storage), &target)
-                .map_err(|err| format!("无法保存加密副本：{err}"))?;
+                .map_err(|err| Message::EncryptedCopySaveFailed { detail: err.to_string() })?;
             published.paths.push(target);
         }
     }
@@ -186,28 +169,22 @@ fn move_verified_originals(
     originals: &[Original],
     key: &[u8; 32],
     mut move_to_trash: impl FnMut(&Path) -> Result<(), ()>,
-) -> (usize, Vec<String>) {
+) -> (usize, Vec<Message>) {
     let mut moved = 0;
     let mut skipped = Vec::new();
-    let mut children = std::collections::HashMap::<&str, Vec<&VaultEntry>>::new();
-    for entry in &index.entries {
-        if let Some(parent) = entry.parent.as_deref() {
-            children.entry(parent).or_default().push(entry);
-        }
-    }
+    let children = vault_tree::children(index);
+    let by_id: std::collections::HashMap<_, _> = index.entries.iter()
+        .map(|entry| (entry.id.as_str(), entry)).collect();
     for original in originals {
-        let verified = (|| -> Result<(), String> {
+        let verified = (|| -> Result<(), Message> {
             if fs::canonicalize(&original.path).ok().as_ref() != Some(&original.path) {
-                return Err("原位置发生变化".into());
+                return Err(Message::OriginalLocationChanged);
             }
-            let entry = index
-                .entries
-                .iter()
-                .find(|entry| entry.id == original.id)
-                .ok_or_else(|| "无法确认已保存的副本".to_string())?;
+            let entry = by_id.get(original.id.as_str())
+                .ok_or(Message::CopyUnconfirmed)?;
             let before = checked_source_metadata(&original.path, &original.metadata)?;
             if !same_identity(&original.metadata, &before) {
-                return Err("原件已被替换".into());
+                return Err(Message::OriginalReplaced);
             }
             verify_tree_contents(
                 repository,
@@ -220,14 +197,14 @@ fn move_verified_originals(
             )?;
             let after = checked_source_metadata(&original.path, &original.metadata)?;
             if !unchanged(&before, &after) {
-                return Err("原件在检查时发生变化".into());
+                return Err(Message::OriginalChanged);
             }
             Ok(())
         })();
         let failure = match verified {
             Ok(()) => move_to_trash(&original.path)
                 .err()
-                .map(|_| "系统未确认移入废纸篓".to_string()),
+                .map(|_| Message::TrashUnconfirmed),
             Err(reason) => Some(reason),
         };
         if let Some(reason) = failure {
@@ -236,7 +213,7 @@ fn move_verified_originals(
                 .file_name()
                 .unwrap_or(original.path.as_os_str())
                 .to_string_lossy();
-            skipped.push(format!("「{name}」：{reason}"));
+            skipped.push(Message::SkippedOriginal { name: name.into_owned(), reason: Box::new(reason) });
         } else {
             moved += 1;
         }
@@ -244,10 +221,10 @@ fn move_verified_originals(
     (moved, skipped)
 }
 
-fn checked_source_metadata(path: &Path, root: &fs::Metadata) -> Result<fs::Metadata, String> {
-    let value = fs::symlink_metadata(path).map_err(|_| "无法读取原件".to_string())?;
+fn checked_source_metadata(path: &Path, root: &fs::Metadata) -> Result<fs::Metadata, Message> {
+    let value = fs::symlink_metadata(path).map_err(|_| Message::OriginalUnreadable)?;
     if is_alias(&value) || !same_volume(root, &value) {
-        return Err("原件包含链接或跨磁盘目录".into());
+        return Err(Message::OriginalLinkOrVolume);
     }
     Ok(value)
 }
@@ -281,9 +258,9 @@ fn verify_tree_contents(
     key: &[u8; 32],
     root: &fs::Metadata,
     depth: usize,
-) -> Result<(), String> {
+) -> Result<(), Message> {
     if depth > MAX_TREE_DEPTH {
-        return Err("目录太深，无法核对原件".into());
+        return Err(Message::OriginalTooDeep);
     }
     let before = checked_source_metadata(source, root)?;
     if entry.is_dir && before.is_dir() {
@@ -292,16 +269,16 @@ fn verify_tree_contents(
             .map(Vec::as_slice)
             .unwrap_or_default();
         let actual = fs::read_dir(source)
-            .map_err(|_| "无法读取原文件夹".to_string())?
+            .map_err(|_| Message::OriginalFolderUnreadable)?
             .map(|entry| entry.map(|entry| entry.file_name()))
             .collect::<io::Result<HashSet<_>>>()
-            .map_err(|_| "无法读取原文件夹".to_string())?;
+            .map_err(|_| Message::OriginalFolderUnreadable)?;
         if actual.len() != expected.len()
             || !expected
                 .iter()
                 .all(|child| actual.contains(std::ffi::OsStr::new(&child.name)))
         {
-            return Err("原文件夹内容发生变化".into());
+            return Err(Message::OriginalFolderChanged);
         }
         for child in expected {
             verify_tree_contents(
@@ -318,7 +295,7 @@ fn verify_tree_contents(
         let storage = entry
             .storage_name
             .as_ref()
-            .ok_or_else(|| "无法确认已保存的副本".to_string())?;
+            .ok_or(Message::CopyUnconfirmed)?;
         verify_copy(
             source,
             &repository.join("data").join(storage),
@@ -326,13 +303,13 @@ fn verify_tree_contents(
             entry.size,
             &mut Progress::new(None),
         )
-        .map_err(|_| "原文件和保存的副本不一致，或无法再次校验".to_string())?;
+        .map_err(|_| Message::OriginalMismatch)?;
     } else {
-        return Err("原件类型发生变化".into());
+        return Err(Message::OriginalTypeChanged);
     }
     let after = checked_source_metadata(source, root)?;
     if !unchanged(&before, &after) {
-        return Err("原件在检查时发生变化".into());
+        return Err(Message::OriginalChanged);
     }
     Ok(())
 }
@@ -351,38 +328,39 @@ impl Drop for PublishedBlobs {
     }
 }
 
+struct ImportBatch<'a> {
+    names: HashSet<(Option<String>, String)>,
+    staged: &'a Path,
+    key: &'a [u8; 32],
+    progress: &'a mut Progress,
+}
+
 fn collect(
     source: &Path,
     parent: Option<String>,
     index: &mut VaultIndex,
-    names: &mut HashSet<(Option<String>, String)>,
-    staged: &Path,
-    key: &[u8; 32],
     depth: usize,
-    progress: &mut Progress,
-) -> Result<(), String> {
-    if depth > MAX_TREE_DEPTH {
-        return Err("文件夹层级太深，请拆分后重试".into());
-    }
-    let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
+    batch: &mut ImportBatch<'_>,
+) -> Result<(), Message> {
+    vault_tree::check_depth(depth)?;
+    let metadata = fs::symlink_metadata(source).map_err(Message::system)?;
     if is_alias(&metadata) {
-        return Err("所选项目中包含符号链接或目录联接，请移除后重试".into());
+        return Err(Message::ImportContainsLink);
     }
     let name = source
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or_else(|| "无法识别选中文件的名称".to_string())?
+        .ok_or(Message::ImportNameInvalid)?
         .to_owned();
-    if !names.insert((parent.clone(), name.clone())) {
-        return Err(format!(
-            "目标目录已有同名项目「{name}」，请先改名或改选目录"
-        ));
+    check_restore_name(&name)?;
+    if !batch.names.insert((parent.clone(), name.clone())) {
+        return Err(Message::ImportNameConflict { name });
     }
     let id = Uuid::new_v4().to_string();
     let created_at = Local::now().to_rfc3339();
     if metadata.is_dir() {
         if has_repository_markers(source) {
-            return Err("所选目录包含 Stillbox 仓库。请用「切换仓库」打开它".into());
+            return Err(Message::ImportContainsRepository);
         }
         index.entries.push(VaultEntry {
             id: id.clone(),
@@ -394,30 +372,21 @@ fn collect(
             storage_name: None,
         });
         let mut children = fs::read_dir(source)
-            .map_err(|e| e.to_string())?
+            .map_err(Message::system)?
             .map(|entry| entry.map(|entry| entry.path()))
             .collect::<io::Result<Vec<_>>>()
-            .map_err(|e| e.to_string())?;
+            .map_err(Message::system)?;
         children.sort();
         for child in children {
-            collect(
-                &child,
-                Some(id.clone()),
-                index,
-                names,
-                staged,
-                key,
-                depth + 1,
-                progress,
-            )?;
+            collect(&child, Some(id.clone()), index, depth + 1, batch)?;
         }
     } else if metadata.is_file() {
         let storage = Uuid::new_v4().to_string();
-        let blob = staged.join(&storage);
-        progress.stage("encrypting", Some(&name), Some(metadata.len()));
-        let size = encrypt_file_reporting(source, &blob, key, |bytes| progress.advance(bytes))?;
-        progress.stage("verifyingImport", Some(&name), Some(size));
-        verify_copy(source, &blob, key, size, progress)?;
+        let blob = batch.staged.join(&storage);
+        batch.progress.stage("encrypting", Some(&name), Some(metadata.len()));
+        let size = encrypt_file_reporting(source, &blob, batch.key, |bytes| batch.progress.advance(bytes))?;
+        batch.progress.stage("verifyingImport", Some(&name), Some(size));
+        verify_copy(source, &blob, batch.key, size, batch.progress)?;
         index.entries.push(VaultEntry {
             id,
             name,
@@ -428,32 +397,32 @@ fn collect(
             storage_name: Some(storage),
         });
     } else {
-        return Err("选中目录中包含不支持的文件类型".into());
+        return Err(Message::ImportTypeUnsupported);
     }
     Ok(())
 }
 
-fn verify_copy(source: &Path, encrypted: &Path, key: &[u8; 32], size: u64, progress: &mut Progress) -> Result<(), String> {
-    let mut plain = BufReader::new(File::open(source).map_err(|e| e.to_string())?);
+fn verify_copy(source: &Path, encrypted: &Path, key: &[u8; 32], size: u64, progress: &mut Progress) -> Result<(), Message> {
+    let mut plain = BufReader::new(File::open(source).map_err(Message::system)?);
     let mut expected = Zeroizing::new(vec![0u8; CHUNK_SIZE]);
     read_verified_chunks(encrypted, key, size, |chunk| {
         plain
             .read_exact(&mut expected[..chunk.len()])
-            .map_err(|_| "原文件在锁入时发生了变化".to_string())?;
+            .map_err(|_| Message::OriginalChangedDuringImport)?;
         if expected[..chunk.len()] != *chunk {
-            return Err("锁入校验失败，原件仍然保留".into());
+            return Err(Message::ImportVerificationFailed);
         }
         progress.advance(chunk.len() as u64);
         Ok(())
     })?;
-    if plain.read(&mut expected[..1]).map_err(|e| e.to_string())? != 0 {
-        return Err("原文件在锁入时发生了变化".into());
+    if plain.read(&mut expected[..1]).map_err(Message::system)? != 0 {
+        return Err(Message::OriginalChangedDuringImport);
     }
     Ok(())
 }
 
 #[cfg(test)]
-pub(super) fn restore(repository: &Path, index: &VaultIndex, entry: &VaultEntry, target: &Path, key: &[u8; 32]) -> Result<(), String> {
+pub(super) fn restore(repository: &Path, index: &VaultIndex, entry: &VaultEntry, target: &Path, key: &[u8; 32]) -> Result<(), Message> {
     restore_reporting(repository, index, entry, target, key, &mut Progress::new(None))
 }
 
@@ -464,52 +433,52 @@ pub(super) fn restore_reporting(
     target: &Path,
     key: &[u8; 32],
     progress: &mut Progress,
-) -> Result<(), String> {
+) -> Result<(), Message> {
     progress.stage("preparingRestore", None, None);
-    let repo = fs::canonicalize(repository).map_err(|e| e.to_string())?;
+    let repo = fs::canonicalize(repository).map_err(Message::system)?;
     let target_name = target
         .file_name()
         .and_then(|value| value.to_str())
-        .ok_or_else(|| "恢复目标名称无效".to_string())?;
+        .ok_or(Message::RestoreNameInvalid)?;
     check_restore_name(target_name)?;
     let parent = target
         .parent()
-        .ok_or_else(|| "请选择已存在的恢复目录".to_string())?;
-    let parent = fs::canonicalize(parent).map_err(|_| "恢复目录不可用".to_string())?;
+        .ok_or(Message::RestoreParentRequired)?;
+    let parent = fs::canonicalize(parent).map_err(|_| Message::RestoreParentUnavailable)?;
     if parent.starts_with(&repo) {
-        return Err("不能把明文恢复到保险箱目录内".into());
+        return Err(Message::RestoreIntoVault);
     }
     let target = parent.join(target_name);
     match fs::symlink_metadata(&target) {
-        Ok(_) => return Err("恢复位置已有同名项目，未覆盖。请选择其他位置或改名".into()),
+        Ok(_) => return Err(Message::RestoreConflict),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("无法检查恢复位置：{error}")),
+        Err(error) => return Err(Message::RestoreCheckFailed { detail: error.to_string() }),
     }
     let stage = tempfile::Builder::new()
         .prefix(".stillbox-restore-")
         .tempdir_in(&parent)
-        .map_err(|e| format!("无法准备临时恢复目录：{e}"))?;
+        .map_err(|e| Message::RestoreStageFailed { detail: e.to_string() })?;
     let payload = stage.path().join("output");
-    restore_entry(&repo, index, entry, &payload, key, 0, progress)?;
+    restore_entry(&repo, index, entry, &payload, key, progress)?;
     progress.stage("finishingRestore", None, None);
     rename_noreplace(&payload, &target).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists || fs::symlink_metadata(&target).is_ok() {
-            "恢复位置已有同名项目，未覆盖。请选择其他位置或改名".into()
+            Message::RestoreConflict
         } else {
-            format!("无法保存恢复结果：{error}")
+            Message::RestoreSaveFailed { detail: error.to_string() }
         }
     })?;
     sync_directory(&parent);
     Ok(())
 }
 
-fn check_restore_name(name: &str) -> Result<(), String> {
-    if name.is_empty() || matches!(name, "." | "..") || name.contains(['/', '\\', '\0']) {
-        return Err("有不安全的文件或目录名称，无法恢复".into());
+pub(super) fn check_restore_name(name: &str) -> Result<(), Message> {
+    if name.is_empty() || matches!(name, "." | "..") || name.contains('\0') || name.contains(std::path::is_separator) {
+        return Err(Message::UnsafeName);
     }
     #[cfg(windows)]
     if name.contains(':') || name.ends_with(['.', ' ']) {
-        return Err("文件名不适用于 Windows".into());
+        return Err(Message::WindowsNameInvalid);
     }
     Ok(())
 }
@@ -520,54 +489,79 @@ fn restore_entry(
     entry: &VaultEntry,
     stage: &Path,
     key: &[u8; 32],
-    depth: usize,
     progress: &mut Progress,
-) -> Result<(), String> {
-    if depth > MAX_TREE_DEPTH {
-        return Err("文件夹层级过深或结构异常，无法恢复".into());
+) -> Result<(), Message> {
+    if !entry.is_dir {
+        return restore_file(repo, entry, stage, key, progress);
     }
-    if entry.is_dir {
+    let children = vault_tree::children(index);
+    let mut seen = HashSet::new();
+    // Post-order sync without recursing on potentially deep legacy indexes.
+    enum Step<'a> {
+        Write(&'a VaultEntry, PathBuf),
+        Sync(PathBuf),
+    }
+    let mut pending = vec![Step::Write(entry, stage.to_owned())];
+    while let Some(step) = pending.pop() {
+        let (item, path) = match step {
+            Step::Sync(path) => { sync_directory(&path); continue; }
+            Step::Write(item, path) => (item, path),
+        };
+        if !seen.insert(item.id.as_str()) {
+            return Err(Message::InvalidTree);
+        }
+        if !item.is_dir {
+            restore_file(repo, item, &path, key, progress)?;
+            continue;
+        }
         let mut dir = fs::DirBuilder::new();
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
             dir.mode(0o700);
         }
-        dir.create(stage).map_err(|e| e.to_string())?;
-        for child in index
-            .entries
-            .iter()
-            .filter(|child| child.parent.as_ref() == Some(&entry.id))
-        {
-            check_restore_name(&child.name)?;
-            restore_entry(repo, index, child, &stage.join(&child.name), key, depth + 1, progress)?;
+        dir.create(&path).map_err(Message::system)?;
+        pending.push(Step::Sync(path.clone()));
+        if let Some(branch) = children.get(item.id.as_str()) {
+            for child in branch.iter().rev() {
+                check_restore_name(&child.name)?;
+                pending.push(Step::Write(child, path.join(&child.name)));
+            }
         }
-        sync_directory(stage);
-    } else {
-        let storage = entry
-            .storage_name
-            .as_deref()
-            .ok_or_else(|| "存储映射缺失".to_string())?;
-        check_restore_name(storage)?;
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut writer = BufWriter::new(options.open(stage).map_err(|e| e.to_string())?);
-        progress.stage("restoringFile", Some(&entry.name), Some(entry.size));
-        read_verified_chunks(&repo.join("data").join(storage), key, entry.size, |chunk| {
-            writer.write_all(chunk).map_err(|e| e.to_string())?;
-            progress.advance(chunk.len() as u64);
-            Ok(())
-        })?;
-        writer
-            .flush()
-            .and_then(|_| writer.get_ref().sync_all())
-            .map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+fn restore_file(
+    repo: &Path,
+    entry: &VaultEntry,
+    stage: &Path,
+    key: &[u8; 32],
+    progress: &mut Progress,
+) -> Result<(), Message> {
+    let storage = entry
+        .storage_name
+        .as_deref()
+        .ok_or(Message::StorageMissing)?;
+    check_restore_name(storage)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut writer = BufWriter::new(options.open(stage).map_err(Message::system)?);
+    progress.stage("restoringFile", Some(&entry.name), Some(entry.size));
+    read_verified_chunks(&repo.join("data").join(storage), key, entry.size, |chunk| {
+        writer.write_all(chunk).map_err(Message::system)?;
+        progress.advance(chunk.len() as u64);
+        Ok(())
+    })?;
+    writer
+        .flush()
+        .and_then(|_| writer.get_ref().sync_all())
+        .map_err(Message::system)?;
     Ok(())
 }
 
@@ -575,15 +569,15 @@ pub(super) fn read_verified_chunks(
     path: &Path,
     key: &[u8; 32],
     expected_size: u64,
-    mut handle: impl FnMut(&[u8]) -> Result<(), String>,
-) -> Result<(), String> {
-    let mut reader = BufReader::new(File::open(path).map_err(|e| e.to_string())?);
+    mut handle: impl FnMut(&[u8]) -> Result<(), Message>,
+) -> Result<(), Message> {
+    let mut reader = BufReader::new(File::open(path).map_err(Message::system)?);
     let mut magic = [0u8; 8];
     reader
         .read_exact(&mut magic)
-        .map_err(|_| "加密文件头不完整".to_string())?;
+        .map_err(|_| Message::InvalidHeader)?;
     if &magic != FILE_MAGIC {
-        return Err("加密文件格式无效".into());
+        return Err(Message::IncompatibleFile);
     }
     let cipher = XChaCha20Poly1305::new(Key::from_slice(key));
     let mut remaining = expected_size;
@@ -594,40 +588,40 @@ pub(super) fn read_verified_chunks(
             Ok(0) => break,
             Ok(_) => {}
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(Message::system(e)),
         }
         reader
             .read_exact(&mut len[1..])
-            .map_err(|_| "加密文件块不完整".to_string())?;
+            .map_err(|_| Message::IncompleteChunk)?;
         let count = u32::from_le_bytes(len) as usize;
         if count == 0 || count > CHUNK_SIZE || count as u64 > remaining {
-            return Err("加密文件长度校验失败".into());
+            return Err(Message::InvalidFileLength);
         }
         let mut nonce = [0u8; 24];
         reader
             .read_exact(&mut nonce)
             .and_then(|_| reader.read_exact(&mut len))
-            .map_err(|_| "加密文件块不完整".to_string())?;
+            .map_err(|_| Message::IncompleteChunk)?;
         if u32::from_le_bytes(len) as usize != count + 16 {
-            return Err("加密文件块长度异常".into());
+            return Err(Message::InvalidChunkLength);
         }
         encrypted.resize(count + 16, 0);
         reader
             .read_exact(&mut encrypted)
-            .map_err(|_| "加密文件块不完整".to_string())?;
+            .map_err(|_| Message::IncompleteChunk)?;
         let plain = Zeroizing::new(
             cipher
                 .decrypt(XNonce::from_slice(&nonce), encrypted.as_slice())
-                .map_err(|_| "文件校验失败，未写入恢复目标".to_string())?,
+                .map_err(|_| Message::FileVerificationFailed)?,
         );
         if plain.len() != count {
-            return Err("加密文件长度校验失败".into());
+            return Err(Message::InvalidFileLength);
         }
         handle(&plain)?;
         remaining -= count as u64;
     }
     if remaining != 0 {
-        return Err("加密文件不完整，恢复已取消".into());
+        return Err(Message::IncompleteFile);
     }
     Ok(())
 }
@@ -663,7 +657,7 @@ pub(super) fn rename_noreplace(source: &Path, target: &Path) -> io::Result<()> {
 pub(super) fn rename_noreplace(_source: &Path, _target: &Path) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        "安全保存暂不支持该平台",
+        "Atomic publication is unsupported on this platform",
     ))
 }
 
@@ -726,7 +720,7 @@ mod tests {
             None,
             &KEY,
             VaultIndex::default(),
-            |_| Err("模拟索引写入失败".into()),
+            |_| Err(Message::system("simulated index write failure")),
         );
         assert!(result.is_err());
         assert_eq!(fs::read(a).unwrap(), b"alpha");
@@ -885,5 +879,54 @@ mod tests {
         )
         .is_err());
         assert!(!vault.join("plain.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn native_backslash_filename_round_trips_without_permitting_path_components() {
+        let (base, vault) = fixture();
+        let folder = base.path().join("docs");
+        let name = r"draft\v2.txt";
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join(name), b"demo").unwrap();
+        let index = import_verified(&vault, &paths(&[&folder]), None, &KEY).unwrap();
+        let target = base.path().join("export");
+        restore(&vault, &index, &index.entries[0], &target, &KEY).unwrap();
+        assert_eq!(fs::read(target.join(name)).unwrap(), b"demo");
+        for bad in ["", ".", "..", "../x", "/x", "x/y", "x\0y"] {
+            assert!(check_restore_name(bad).is_err());
+        }
+    }
+
+    #[test]
+    fn depth_counts_destination_and_legacy_trees_can_still_be_restored() {
+        let (base, vault) = fixture();
+        let mut index = VaultIndex::default();
+        for n in 0..=MAX_TREE_DEPTH {
+            index.entries.push(VaultEntry {
+                id: n.to_string(), parent: n.checked_sub(1).map(|p| p.to_string()),
+                name: "a".into(), is_dir: true, size: 0, storage_name: None,
+                created_at: String::new(),
+            });
+        }
+        save_index(&vault, &index, &KEY).unwrap();
+        let src = base.path().join("nested");
+        fs::create_dir(&src).unwrap();
+        fs::write(src.join("file"), b"demo").unwrap();
+        let parent = (MAX_TREE_DEPTH - 1).to_string();
+        assert!(import_verified(&vault, &paths(&[&src]), Some(parent.clone()), &KEY).is_err());
+        assert_eq!(load_index(&vault, &KEY).unwrap().entries.len(), MAX_TREE_DEPTH + 1);
+        assert_eq!(vault.join("data").read_dir().unwrap().count(), 0);
+        assert!(vault_tree::child_depth(&index, Some(&MAX_TREE_DEPTH.to_string())).is_err());
+        assert_eq!(vault_tree::child_depth(&index, Some(&parent)).unwrap(), MAX_TREE_DEPTH);
+        assert_eq!(vault_tree::child_depth(&index, Some(crate::vault_state::PRIVATE_PARENT)).unwrap(), 0);
+        // Simulate an older index that attached a whole subtree at the depth limit.
+        let mut old = import_verified(&vault, &paths(&[&src]), None, &KEY).unwrap();
+        assert!(vault_tree::move_set(&old, [old.entries[MAX_TREE_DEPTH + 1].id.as_str()], Some(&parent)).is_err());
+        old.entries[MAX_TREE_DEPTH + 1].parent = Some(parent);
+        let target = base.path().join("export");
+        restore(&vault, &old, &old.entries[0], &target, &KEY).unwrap();
+        let leaf = (1..MAX_TREE_DEPTH).fold(target, |path, _| path.join("a"));
+        assert_eq!(fs::read(leaf.join("nested/file")).unwrap(), b"demo");
     }
 }

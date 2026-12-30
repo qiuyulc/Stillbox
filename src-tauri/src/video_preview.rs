@@ -1,3 +1,4 @@
+use crate::messages::Message;
 use crate::{
     preview_formats,
     vault_state::Backend,
@@ -23,9 +24,6 @@ const VIDEO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 pub(crate) type ChunkOffsets = Arc<Vec<(u64, u64, u32)>>;
 
 pub(crate) fn video_meta(app: &Backend, id: &str) -> Option<(u64, &'static str, PathBuf)> {
-    if app.key.is_none() {
-        return None;
-    }
     let entry = app.scoped_entry(id).filter(|entry| !entry.is_dir)?;
     let mime = preview_formats::video_mime(&entry.name)?;
     let storage = Uuid::parse_str(entry.storage_name.as_ref()?)
@@ -311,20 +309,20 @@ fn start_video(
     id: String,
     shared: &Arc<Mutex<Backend>>,
     thumbnail: bool,
-) -> Result<String, String> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+) -> Result<String, Message> {
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(Message::system)?;
+    listener.set_nonblocking(true).map_err(Message::system)?;
+    let port = listener.local_addr().map_err(Message::system)?.port();
     let mut random = [0; 24];
     fill_random(&mut random);
     let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random);
     {
         let mut app = shared.lock().unwrap();
         if video_meta(&app, &id).is_none() {
-            return Err("视频不存在或保险箱未解锁".into());
+            return Err(Message::VideoUnavailable);
         }
         if app.http_tokens.len() >= 4 {
-            return Err("请关闭其他正在预览的视频".into());
+            return Err(Message::VideoPreviewLimit);
         }
         app.http_tokens.insert(token.clone(), id.clone());
     }
@@ -382,7 +380,7 @@ pub(crate) fn get_video_url(
     id: String,
     thumbnail: Option<bool>,
     state: State<'_, Arc<Mutex<Backend>>>,
-) -> Result<String, String> {
+) -> Result<String, Message> {
     start_video(id, state.inner(), thumbnail.unwrap_or(false))
 }
 

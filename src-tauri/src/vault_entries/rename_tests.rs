@@ -37,10 +37,11 @@ fn fixture() -> (tempfile::TempDir, Backend) {
         key: Some(key),
         index: Some(index),
         private_view: false,
-        status: String::new(),
-        error: String::new(),
+        status: None,
+        error: None,
         recovery_code: None,
         video_chunks: HashMap::new(),
+        active_transfer: Default::default(),
         preview_generation: 0,
         http_tokens: HashMap::new(),
     };
@@ -98,9 +99,7 @@ fn invalid_conflicting_stale_and_failed_renames_leave_the_index_unchanged() {
     }
     assert!(rename_scoped_entry(&mut app, "old.txt", "new.txt", "stale.txt", save_index).is_err());
     assert!(
-        rename_scoped_entry(&mut app, "old.txt", "new.txt", "old.txt", |_, _, _| Err(
-            "simulated".into()
-        ))
+        rename_scoped_entry(&mut app, "old.txt", "new.txt", "old.txt", |_, _, _| Err(Message::system("simulated write failure")))
         .is_err()
     );
     assert_eq!(fs::read(path).unwrap(), before);

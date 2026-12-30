@@ -1,3 +1,4 @@
+use crate::messages::Message;
 use crate::focus_lock::{FocusLock, FocusLockDelay};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -26,7 +27,7 @@ pub struct Shortcuts {
 }
 
 impl Shortcuts {
-    fn validate(&self) -> Result<(), String> {
+    fn validate(&self) -> Result<(), Message> {
         let values = [&self.search, &self.new_folder, &self.lock];
         for (i, binding) in values.iter().enumerate() {
             let reserved = if binding.shift { "hqwz" } else { "achmqvwxz" };
@@ -35,10 +36,10 @@ impl Shortcuts {
                 || !(bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
                 || reserved.contains(binding.key.as_str())
             {
-                return Err("包含不可用的快捷键组合".into());
+                return Err(Message::InvalidShortcut);
             }
             if values[..i].contains(binding) {
-                return Err("快捷键组合不能重复".into());
+                return Err(Message::DuplicateShortcut);
             }
         }
         Ok(())
@@ -104,16 +105,16 @@ fn path() -> PathBuf {
     crate::repositories::config_path().with_file_name("preferences.json")
 }
 
-fn read_at(path: &Path) -> Result<Preferences, String> {
+fn read_at(path: &Path) -> Result<Preferences, Message> {
     let data = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Preferences::default()),
-        Err(_) => return Err("无法读取应用设置".into()),
+        Err(_) => return Err(Message::PreferencesReadFailed),
     };
     let prefs: Preferences =
-        serde_json::from_slice(&data).map_err(|_| "应用设置文件格式不正确".to_string())?;
+        serde_json::from_slice(&data).map_err(|_| Message::PreferencesInvalid)?;
     if prefs.version != VERSION {
-        return Err("应用设置版本不受支持".into());
+        return Err(Message::PreferencesUnsupported);
     }
     if let Some(shortcuts) = &prefs.shortcuts {
         shortcuts.validate()?;
@@ -121,23 +122,23 @@ fn read_at(path: &Path) -> Result<Preferences, String> {
     Ok(prefs)
 }
 
-fn commit(path: &Path, prefs: &Preferences) -> Result<(), String> {
+fn commit(path: &Path, prefs: &Preferences) -> Result<(), Message> {
     let parent = path
         .parent()
-        .ok_or_else(|| "应用设置目录无效".to_string())?;
-    fs::create_dir_all(parent).map_err(|_| "无法创建应用设置目录".to_string())?;
-    let data = serde_json::to_vec_pretty(prefs).map_err(|_| "无法保存应用设置".to_string())?;
-    crate::vault_storage::atomic_write(path, &data).map_err(|_| "无法保存应用设置，原配置未更改".to_string())
+        .ok_or(Message::PreferencesDirectoryInvalid)?;
+    fs::create_dir_all(parent).map_err(|_| Message::PreferencesDirectoryCreateFailed)?;
+    let data = serde_json::to_vec_pretty(prefs).map_err(|_| Message::PreferencesSaveFailed)?;
+    crate::vault_storage::atomic_write(path, &data).map_err(|_| Message::PreferencesUnchanged)
 }
 
 fn save_at(
     path: &Path,
     shortcuts: Shortcuts,
     only_if_missing: bool,
-) -> Result<Preferences, String> {
+) -> Result<Preferences, Message> {
     let _lock = WRITE_LOCK
         .lock()
-        .map_err(|_| "应用设置暂不可用".to_string())?;
+        .map_err(|_| Message::PreferencesUnavailable)?;
     let mut prefs = read_at(path)?;
     if only_if_missing && prefs.shortcuts.is_some() {
         return Ok(prefs);
@@ -148,10 +149,10 @@ fn save_at(
     Ok(prefs)
 }
 
-fn save_language_at(path: &Path, language: Language) -> Result<Preferences, String> {
+fn save_language_at(path: &Path, language: Language) -> Result<Preferences, Message> {
     let _lock = WRITE_LOCK
         .lock()
-        .map_err(|_| "应用设置暂不可用".to_string())?;
+        .map_err(|_| Message::PreferencesUnavailable)?;
     let mut prefs = read_at(path)?;
     prefs.language = language;
     commit(path, &prefs)?;
@@ -159,7 +160,7 @@ fn save_language_at(path: &Path, language: Language) -> Result<Preferences, Stri
 }
 
 #[tauri::command]
-pub fn get_app_preferences() -> Result<Preferences, String> {
+pub fn get_app_preferences() -> Result<Preferences, Message> {
     read_at(&path())
 }
 
@@ -167,19 +168,19 @@ pub fn get_app_preferences() -> Result<Preferences, String> {
 pub fn save_app_preferences(
     shortcuts: Shortcuts,
     only_if_missing: bool,
-) -> Result<Preferences, String> {
+) -> Result<Preferences, Message> {
     save_at(&path(), shortcuts, only_if_missing)
 }
 
 #[tauri::command]
-pub fn save_app_language(language: Language) -> Result<Preferences, String> {
+pub fn save_app_language(language: Language) -> Result<Preferences, Message> {
     save_language_at(&path(), language)
 }
 
-fn save_theme_at(path: &Path, theme: Appearance) -> Result<Preferences, String> {
+fn save_theme_at(path: &Path, theme: Appearance) -> Result<Preferences, Message> {
     let _lock = WRITE_LOCK
         .lock()
-        .map_err(|_| "应用设置暂不可用".to_string())?;
+        .map_err(|_| Message::PreferencesUnavailable)?;
     let mut prefs = read_at(path)?;
     prefs.theme = theme;
     commit(path, &prefs)?;
@@ -193,8 +194,8 @@ pub fn apply_saved_preferences(app: &tauri::AppHandle) {
     app.state::<FocusLock>().configure(prefs.focus_lock);
 }
 
-fn save_focus_lock_at(path: &Path, delay: FocusLockDelay) -> Result<Preferences, String> {
-    let _lock = WRITE_LOCK.lock().map_err(|_| "应用设置暂不可用".to_string())?;
+fn save_focus_lock_at(path: &Path, delay: FocusLockDelay) -> Result<Preferences, Message> {
+    let _lock = WRITE_LOCK.lock().map_err(|_| Message::PreferencesUnavailable)?;
     let mut prefs = read_at(path)?;
     prefs.focus_lock = delay;
     commit(path, &prefs)?;
@@ -202,14 +203,14 @@ fn save_focus_lock_at(path: &Path, delay: FocusLockDelay) -> Result<Preferences,
 }
 
 #[tauri::command]
-pub fn save_focus_lock(delay: FocusLockDelay, focus_lock: tauri::State<'_, FocusLock>) -> Result<Preferences, String> {
+pub fn save_focus_lock(delay: FocusLockDelay, focus_lock: tauri::State<'_, FocusLock>) -> Result<Preferences, Message> {
     let prefs = save_focus_lock_at(&path(), delay)?;
     focus_lock.configure(prefs.focus_lock);
     Ok(prefs)
 }
 
 #[tauri::command]
-pub fn save_app_theme(theme: Appearance, app: tauri::AppHandle) -> Result<Preferences, String> {
+pub fn save_app_theme(theme: Appearance, app: tauri::AppHandle) -> Result<Preferences, Message> {
     let prefs = save_theme_at(&path(), theme)?;
     app.set_theme(prefs.theme.native());
     Ok(prefs)

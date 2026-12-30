@@ -1,4 +1,4 @@
-import { release } from '../components/HomeHero'
+import { release } from '../release'
 
 export function guideSteps(zh: boolean) {
   const t = (cn: string, en: string) => zh ? cn : en
@@ -8,7 +8,7 @@ export function guideSteps(zh: boolean) {
       intro: t('先把 Stillbox 放进 Mac 的「应用程序」。', 'Start by adding Stillbox to Applications.'),
       actions: [
         [t('打开安装包', 'Open the installer'), t('双击下载好的 .dmg 文件。', 'Double-click the downloaded .dmg file.')],
-        [t('拖到「应用程序」', 'Drag to Applications'), t('把 Stillbox 图标拖进右侧文件夹。', 'Drop the icon onto the folder on the right.')],
+        [t('拖到「应用程序」', 'Drag to Applications'), t('把左侧的 Stillbox 拖进右侧文件夹。', 'Drag Stillbox from the left into the folder on the right.')],
         [t('第一次打开', 'Launch Stillbox'), t('从「应用程序」里双击 Stillbox。', 'Double-click Stillbox in Applications.')],
       ],
       next: t('已打开，继续', 'It’s open, continue'),
@@ -104,6 +104,7 @@ export function guideTopics(zh: boolean) {
       text: [
         t('打开「设置 → 失焦自动锁定」，选择切换到其他窗口后多久自动上锁。', 'In Settings, enable auto-lock on focus loss and choose how long to wait after switching windows.'),
         t('要马上离开电脑，点左下角「立即锁定」。回来后，用当前仓库的密码解锁。', 'If you’re leaving your Mac, click Lock Now at the bottom left. Use the current vault password when you return.'),
+        t('锁定会关闭工作区和预览。已确认的锁入、恢复到明文位置或备份会继续执行。请等锁定页显示任务结果，再解锁或切换仓库。', 'Locking closes the workspace and previews. Confirmed imports, plaintext exports and backups keep running. Wait for the result on the lock screen before unlocking or switching vaults.'),
       ],
     },
   ]

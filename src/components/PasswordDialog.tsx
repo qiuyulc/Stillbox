@@ -1,3 +1,5 @@
+import type { UiMessage } from '../lib/i18n/messages'
+import { errorMessage } from '../lib/vault-api'
 import { useI18n } from '../lib/i18n'
 import { KeyRound } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
@@ -18,7 +20,7 @@ export function PasswordDialog({ onClose, onChange }: {
   const noteId = useId()
   const errorId = useId()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -32,13 +34,13 @@ export function PasswordDialog({ onClose, onChange }: {
     }
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       await onChange(input)
       form.reset()
       onClose()
     } catch (cause) {
-      setError(typeof cause === 'string' ? cause : t("无法保存密码，请重试。"))
+      setError(errorMessage(cause, "无法保存密码，请重试。"))
     } finally {
       pending.current = false
       setBusy(false)

@@ -1,8 +1,9 @@
+import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultVaultSort, nextVaultSort, sortVaultEntries } from '../lib/vault-sort'
 import type { VaultSortField } from '../lib/vault-sort'
-import { matchingVaultEntries, vaultFolderLineage } from '../lib/vault-search'
+import { indexVaultEntries, vaultFolderLineage } from '../lib/vault-search'
 import type { SearchScope } from '../lib/vault-search'
 import { canPreview } from '../lib/preview-formats'
 import { errorMessage, vaultApi } from '../lib/vault-api'
@@ -13,7 +14,7 @@ import type { SelectionGesture } from '../lib/vault-selection'
 
 export type PreviewState =
   | { id: string; kind: 'info' | 'loading' }
-  | { id: string; kind: 'error'; content: string }
+  | { id: string; kind: 'error'; content: UiMessage }
   | ({ id: string } & Preview)
 
 export type FileMenu = { entry: Entry; x: number; y: number; batch?: boolean }
@@ -31,7 +32,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
   const [sort, setSort] = useState(defaultVaultSort)
   const [menu, setMenu] = useState<FileMenu | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
   const pending = useRef(false)
   const previewRequest = useRef(0)
   const alive = useRef(true)
@@ -49,9 +50,9 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     }
   }, [])
 
-  const visibleEntries = useMemo(() => {
-    return sortVaultEntries(matchingVaultEntries(state.entries, parent, search, searchScope, locale), sort, locale)
-  }, [state.entries, parent, search, searchScope, sort, locale])
+  const { folders, matching } = useMemo(() => indexVaultEntries(state.entries, locale), [state.entries, locale])
+  const matches = useMemo(() => matching(parent, search, searchScope), [matching, parent, search, searchScope])
+  const visibleEntries = useMemo(() => sortVaultEntries(matches, sort, locale), [matches, sort, locale])
 
   const selectedEntries = useMemo(() => visibleEntries.filter(entry => selection.has(entry.id)), [visibleEntries, selection])
   const current = selectedEntries.length === 1 ? selectedEntries[0] : undefined
@@ -63,7 +64,6 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
 
   function resetSort() { setSort(defaultVaultSort) }
 
-  const folders = useMemo(() => new Map(state.entries.filter(entry => entry.is_dir).map(entry => [entry.id, entry])), [state.entries])
   const rootLabel = state.private_view ? t("私密目录") : t("全部文件")
   const breadcrumbs = useMemo(() => [
     { id: null, label: rootLabel },
@@ -165,7 +165,7 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     if (pending.current) return null
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       const next = await action()
       if (alive.current) onState(next)

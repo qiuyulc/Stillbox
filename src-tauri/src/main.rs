@@ -5,6 +5,7 @@ mod backup_commands;
 mod dialogs;
 mod file_operations;
 mod focus_lock;
+mod messages;
 mod preview_formats;
 mod pdf_preview;
 mod repositories;
@@ -14,6 +15,7 @@ mod vault_backup;
 mod vault_entries;
 mod vault_state;
 mod vault_storage;
+mod vault_tree;
 mod video_preview;
 #[cfg(target_os = "macos")]
 mod window_lifecycle;
@@ -40,7 +42,7 @@ fn main() {
                 && window.is_visible().is_ok_and(|visible| !visible)
             {
                 if let Err(error) = window.show() {
-                    eprintln!("无法显示 Stillbox 窗口：{error}");
+                    eprintln!("Could not show Stillbox window: {error}");
                 } else {
                     let _ = window.set_focus();
                 }
@@ -93,11 +95,11 @@ fn main() {
     builder
         .manage(window_lifecycle::WindowLifecycle::default())
         .build(tauri::generate_context!())
-        .expect("启动 Stillbox 失败")
+        .expect("Failed to start Stillbox")
         .run(window_lifecycle::handle_event);
 
     #[cfg(not(target_os = "macos"))]
     builder
         .run(tauri::generate_context!())
-        .expect("启动 Stillbox 失败");
+        .expect("Failed to start Stillbox");
 }

@@ -1,3 +1,4 @@
+use crate::messages::Message;
 use crate::vault_state::{Backend, PreviewResult};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::Deserialize;
@@ -27,9 +28,10 @@ pub(super) fn video_mime(name: &str) -> Option<&'static str> {
     formats().videos.get(&extension(name)).map(String::as_str)
 }
 
-pub(super) fn preview(app: &Backend, id: &str) -> Result<PreviewResult, String> {
-    let entry = app.scoped_entry(id).ok_or_else(|| "项目不存在".to_string())?;
-    let result = |kind: &str, content: String| PreviewResult { kind: kind.into(), content, name: entry.name.clone() };
+pub(super) fn preview(app: &Backend, id: &str) -> Result<PreviewResult, Message> {
+    let entry = app.scoped_entry(id).ok_or(Message::EntryNotFound)?;
+    let result = |kind: &str, content: String| PreviewResult { kind: kind.into(), content, name: entry.name.clone(), message: None };
+    let notice = |message| PreviewResult { message: Some(message), ..result("message", String::new()) };
     if entry.is_dir { return Ok(result("folder", String::new())); }
 
     let ext = extension(&entry.name);
@@ -39,15 +41,15 @@ pub(super) fn preview(app: &Backend, id: &str) -> Result<PreviewResult, String> 
         return if entry.size <= formats.pdf_max_bytes {
             Ok(result("pdf", String::new()))
         } else {
-            Ok(result("message", "文件超过内存预览的大小上限，可以恢复到明文位置后打开。".into()))
+            Ok(notice(Message::PreviewTooLarge))
         };
     }
     let mime = formats.images.get(&ext);
     if mime.is_none() && !formats.text.contains(&ext) {
-        return Ok(result("message", "此文件类型不支持预览，可以恢复到明文位置后打开。".into()));
+        return Ok(notice(Message::PreviewUnsupported));
     }
     if entry.size > formats.max_in_memory_bytes {
-        return Ok(result("message", "文件超过内存预览的大小上限，可以恢复到明文位置后打开。".into()));
+        return Ok(notice(Message::PreviewTooLarge));
     }
 
     let bytes = read_bytes(app, entry)?;
@@ -58,18 +60,18 @@ pub(super) fn preview(app: &Backend, id: &str) -> Result<PreviewResult, String> 
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn read_pdf(app: &Backend, id: &str) -> Result<Zeroizing<Vec<u8>>, String> {
+pub(crate) fn read_pdf(app: &Backend, id: &str) -> Result<Zeroizing<Vec<u8>>, Message> {
     let entry = app.scoped_entry(id).filter(|entry| !entry.is_dir && extension(&entry.name) == "pdf")
-        .ok_or_else(|| "项目不存在".to_string())?;
+        .ok_or(Message::EntryNotFound)?;
     if entry.size > formats().pdf_max_bytes {
-        return Err("文件超过内存预览的大小上限，可以恢复到明文位置后打开。".into());
+        return Err(Message::PreviewTooLarge);
     }
     read_bytes(app, entry)
 }
 
-fn read_bytes(app: &Backend, entry: &crate::vault_state::VaultEntry) -> Result<Zeroizing<Vec<u8>>, String> {
-    let key = app.key.as_ref().ok_or_else(|| "保险箱尚未解锁".to_string())?;
-    let storage = entry.storage_name.as_ref().ok_or_else(|| "存储映射缺失".to_string())?;
+fn read_bytes(app: &Backend, entry: &crate::vault_state::VaultEntry) -> Result<Zeroizing<Vec<u8>>, Message> {
+    let key = app.key.as_ref().ok_or(Message::VaultNotUnlocked)?;
+    let storage = entry.storage_name.as_ref().ok_or(Message::StorageMissing)?;
     let mut bytes = Zeroizing::new(Vec::new());
     // The authenticated reader treats actual truncation as a verification error.
     super::file_operations::read_verified_chunks(&app.repository.join("data").join(storage), key, entry.size, |chunk| {
@@ -100,11 +102,12 @@ mod tests {
                 make("movie", "Movie.MP4", 557_100_000),
                 make("image", "sample.png@1192w.AvIf", 5),
             ] }),
-            private_view: false, status: String::new(), error: String::new(), recovery_code: None,
+            private_view: false, status: None, error: None, recovery_code: None,
+            active_transfer: Default::default(),
             video_chunks: HashMap::new(), http_tokens: HashMap::new(), preview_generation: 0,
         };
-        assert!(preview(&app, "dmg").unwrap().content.contains("不支持预览"));
-        assert!(preview(&app, "large").unwrap().content.contains("大小上限"));
+        assert_eq!(preview(&app, "dmg").unwrap().message, Some(Message::PreviewUnsupported));
+        assert_eq!(preview(&app, "large").unwrap().message, Some(Message::PreviewTooLarge));
         assert_eq!(preview(&app, "movie").unwrap().kind, "video");
 
         fs::create_dir(temp.path().join("data")).unwrap();

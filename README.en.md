@@ -4,9 +4,15 @@ A local file vault for Mac. Encrypt photos, videos, and other files, then previe
 
 [简体中文](README.md) · English
 
-**[Download Stillbox v0.1.5](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.5)** · [View all releases](https://github.com/qiuyulc/Stillbox/releases)
+**[Download Stillbox v0.1.6](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.6)** · [View all releases](https://github.com/qiuyulc/Stillbox/releases)
 
-Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple. Under **Assets** on the release page, download `Stillbox_0.1.5_aarch64.dmg`; the `Source code` archives are not installers.
+For Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple. Download `Stillbox_0.1.6_aarch64.dmg` under **Assets** on the release page. See the [illustrated guide](https://qiuyulc.github.io/Stillbox/guide-en.html) for installation help.
+
+## What's new in 0.1.6
+
+- Large folders render only the rows near the viewport. Shift-click still selects a range across multiple screens.
+- Transfer updates and errors follow the selected language. Filenames and paths stay exactly as written.
+- Confirmed imports, plaintext exports and backups continue after locking. The lock screen shows the outcome.
 
 ![The Stillbox file list and an image thumbnail in the details pane](docs/screenshots/workspace-en.png)
 
@@ -20,7 +26,7 @@ Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple. Und
 
 ## Quick start
 
-If you have an **Apple silicon (arm64) DMG** that matches the source, open it and drag Stillbox into Applications. Otherwise, [run from source](#run-from-source). Local test builds may not be notarized by Apple.
+Open the DMG, drag Stillbox on the left into Applications on the right, then launch it from Applications. If you’re upgrading, let transfers finish and quit the previous version first.
 
 1. **Create a vault.** Choose an empty folder, set a password, and save the **12-word recovery phrase** somewhere safe, separate from the vault.
 2. **Import a sample file.** Drag it into the file list or choose **Import Files**. Choose **Keep originals**, then try previewing and restoring it.
@@ -30,7 +36,7 @@ If you have an **Apple silicon (arm64) DMG** that matches the source, open it an
 
 - **Preview.** Common image and plain-text formats, PDFs, and MP4/WebM are supported. In-memory image, text, and PDF previews are limited to 16 MiB. macOS uses the built-in PDFKit for paging, zoom, and password-protected PDFs, without downloads or plugins. Videos stream in chunks, start muted, and depend on system codec support. Archives and installers can be imported but are not previewed in the app.
 - **Keep files apart.** Create and switch between vaults. Within a vault, the **Private Folder** stays out of the regular file list and search and asks for the current vault password again. It is not a separate layer of encryption.
-- **Lock.** Lock manually or choose how long the window can be unfocused before it locks.
+- **Lock.** Lock manually or choose how long the window can be unfocused before it locks. A confirmed import, export, or backup continues after locking. The workspace and previews close immediately. The worker keeps its own key copy until the transfer ends, then clears it. You can then unlock or switch vaults.
 - **Originals.** Imports keep originals by default. You can send them to the system Trash after Stillbox verifies and saves the encrypted copy. This is not secure erasure. Unencrypted originals, trashed files, and restored copies aren't protected by the vault.
 
 ## How encryption works and what it protects
@@ -46,6 +52,8 @@ The password and **12-word recovery phrase** each use a separate random salt and
 Use **Settings → Back Up Vault** to save a complete encrypted backup on a separate drive. **Switch Vault → Restore from Backup** creates a new vault without overwriting the old one. Unlock it with the **password used when the backup was made**. Later changes to the original vault's password or recovery phrase don't update old backups.
 
 A recovery phrase can reset the password of a vault you still have. It cannot bring back missing or deleted vault files.
+
+The vault format is unchanged in 0.1.6. When creating or restoring a backup, the 64 MiB limit applies only to the manifest (`.stillbox-backup.json`). The total backup can be larger.
 
 <details>
 <summary>More screenshots</summary>
@@ -66,7 +74,8 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-- Run tests: `cargo test --locked --manifest-path src-tauri/Cargo.toml`
+- Run frontend tests with `pnpm test`.
+- Run backend tests with `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
 - Build a local DMG: `pnpm tauri build --bundles dmg` (default output: `src-tauri/target/release/bundle/dmg/`). A local build isn't the same as Apple Developer ID signing and notarization.
 
 ## License

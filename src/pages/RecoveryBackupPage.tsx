@@ -1,3 +1,4 @@
+import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import { useState } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
@@ -6,7 +7,7 @@ import { copyPlainText } from '../lib/clipboard'
 
 export function RecoveryBackupPage({ phrase, error, busy, onDone }: {
   phrase: string
-  error: string
+  error: UiMessage
   busy: boolean
   onDone: () => void
 }) {

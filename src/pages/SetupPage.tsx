@@ -1,3 +1,4 @@
+import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import type { FormEvent } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
@@ -7,7 +8,7 @@ import type { PasswordInput } from '../lib/vault-api'
 
 export function SetupPage({ repository, error, busy, onChoose, onSubmit }: {
   repository: string
-  error: string
+  error: UiMessage
   busy: boolean
   onChoose: () => void
   onSubmit: (input: PasswordInput) => void

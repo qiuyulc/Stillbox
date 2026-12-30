@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { vaultWindow } from '../src/lib/vault-window.ts'
+import { indexVaultEntries, vaultFolderLineage } from '../src/lib/vault-search.ts'
+import { selectVisible } from '../src/lib/vault-selection.ts'
+import { sortVaultEntries } from '../src/lib/vault-sort.ts'
+
+const entries = [
+  { id: 'a', name: 'File10.txt', size: 3, created_at: '2026-01-02', parent: null },
+  { id: 'b', name: 'File2.txt', size: 3, created_at: '2026-01-02', parent: 'd' },
+  { id: 'c', name: 'File1.txt', size: 1, created_at: '2026-01-01', parent: null },
+  { id: 'd', name: 'Docs', size: 0, created_at: '', parent: null, is_dir: true },
+]
+const ids = items => items.map(item => item.id)
+
+test('date and size break ties by natural name and put missing values last', () => {
+  for (const field of ['size', 'date']) {
+    for (const locale of ['zh-CN', 'en']) {
+      assert.deepEqual(ids(sortVaultEntries(entries, { field, direction: 'desc' }, locale)), ['b', 'a', 'c', 'd'])
+      assert.deepEqual(ids(sortVaultEntries(entries, { field, direction: 'asc' }, locale)), ['c', 'b', 'a', 'd'])
+    }
+  }
+  assert.deepEqual(ids(sortVaultEntries(entries, { field: 'name', direction: 'desc' }, 'en')), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(ids(entries), ['a', 'b', 'c', 'd'])
+})
+
+test('folder scope and cached names follow the current vault snapshot', () => {
+  const { matching, folders } = indexVaultEntries(entries, 'zh-CN')
+  assert.deepEqual(ids(matching(null, '  ', 'all')), ['a', 'c', 'd'])
+  assert.deepEqual(ids(matching(null, 'FILE', 'folder')), ['a', 'c'])
+  assert.deepEqual(ids(matching('d', ' File ', 'all')), ['a', 'b', 'c'])
+  assert.deepEqual(ids(matching('d', 'ile', 'folder')), ['b'])
+  assert.deepEqual(ids(vaultFolderLineage(folders, 'd')), ['d'])
+  const updated = indexVaultEntries([{ ...entries[1], name: 'new.txt' }], 'zh-CN')
+  assert.deepEqual(updated.matching('d', 'file', 'all'), [])
+})
+
+test('list covers the viewport and preserves total height after shrinking or resizing', () => {
+  for (const count of [0, 1, 100, 101, 10000]) {
+    for (const search of [false, true]) {
+      for (const scroll of [-20, 0, 1705, 990000]) {
+        const { start, end, before, after, height } = vaultWindow(count, search, scroll, 600)
+        const top = Math.max(0, Math.min(scroll, count * height - 600))
+        assert.ok(start >= 0 && start <= end && end <= count)
+        assert.ok(before <= top && end * height >= Math.min(count * height, top + 600))
+        assert.equal(before + (end - start) * height + after, count * height)
+        if (count > 100) assert.ok(end - start <= 21 + Math.ceil(600 / height))
+      }
+    }
+  }
+})
+
+test('shift selection spans unmounted file rows', () => {
+  const all = Array.from({ length: 10000 }, (_, i) => String(i))
+  const { start, end } = vaultWindow(all.length, false, 300000, 600)
+  assert.ok(start > 1000 && end < 9999)
+  const selected = selectVisible(all, new Set(['5']), '5', all[start], 'range')
+  assert.equal(selected.size, start - 4)
+  assert.ok(selected.has('5') && selected.has('1000') && selected.has(all[start]))
+})

@@ -36,10 +36,11 @@ fn fixture() -> (tempfile::TempDir, Backend, String, String) {
         key: Some(key),
         index: Some(index),
         private_view: false,
-        status: String::new(),
-        error: String::new(),
+        status: None,
+        error: None,
         recovery_code: None,
         video_chunks: HashMap::new(),
+        active_transfer: Default::default(),
         preview_generation: 0,
         http_tokens: HashMap::new(),
     };
@@ -61,9 +62,7 @@ fn stale_confirmation_and_commit_failure_keep_index_and_blobs() {
         delete_confirmed_entry(&mut app, "folder", &["folder".into()], save_index).is_err()
     );
     assert!(
-        delete_confirmed_entry(&mut app, "folder", &confirmed(), |_, _, _| Err(
-            "模拟索引保存失败".into()
-        ))
+        delete_confirmed_entry(&mut app, "folder", &confirmed(), |_, _, _| Err(Message::system("simulated write failure")))
         .is_err()
     );
     assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
@@ -82,7 +81,7 @@ fn folder_deletion_preserves_blobs_still_referenced_by_another_file() {
     assert!(!app.repository.join("data").join(delete_blob).exists());
     assert!(app.repository.join("data").join(shared_blob).is_file());
     assert!(!app.http_tokens.contains_key("child-token"));
-    assert!(state.error.is_empty());
+    assert!(state.error.is_none());
 }
 
 #[test]
@@ -93,7 +92,7 @@ fn cleanup_failure_is_reported_without_deleting_unrelated_data() {
     fs::create_dir(&child).unwrap();
     fs::write(child.join("sentinel"), b"leave this alone").unwrap();
     let state = delete_confirmed_entry(&mut app, "folder", &confirmed(), save_index).unwrap();
-    assert!(state.error.contains("未能清理"));
+    assert_eq!(state.error, Some(Message::CleanupFailed { count: 1 }));
     assert_eq!(state.entries.len(), 1);
     assert_eq!(
         fs::read(child.join("sentinel")).unwrap(),
@@ -130,7 +129,7 @@ fn batch_move_commits_all_roots_together_and_invalidates_descendant_previews() {
     let selected = string_ids(&["folder", "outside"]);
     let destination = Some("destination".into());
     let before = fs::read(app.repository.join("index.dat")).unwrap();
-    assert!(move_selected_entries(&mut app, &selected, None, destination.clone(), |_, _, _| Err("test failure".into())).is_err());
+    assert!(move_selected_entries(&mut app, &selected, None, destination.clone(), |_, _, _| Err(Message::system("simulated write failure"))).is_err());
     assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
     assert_eq!(app.http_tokens.len(), 3);
 
@@ -178,7 +177,7 @@ fn batch_delete_rejects_stale_or_duplicate_ids_and_preserves_files_on_commit_fai
     let duplicate = string_ids(&["folder", "child", "shared-child", "child"]);
     let mixed_scope = string_ids(&["folder", "child"]);
     for (roots, expected) in [(&selected, &duplicate), (&mixed_scope, &confirmed), (&selected, &confirmed)] {
-        assert!(delete_selected_entries(&mut app, roots, expected, None, |_, _, _| Err("test failure".into())).is_err());
+        assert!(delete_selected_entries(&mut app, roots, expected, None, |_, _, _| Err(Message::system("simulated write failure"))).is_err());
         assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
         assert!(app.repository.join("data").join(&delete_blob).is_file());
         assert!(app.repository.join("data").join(&shared_blob).is_file());

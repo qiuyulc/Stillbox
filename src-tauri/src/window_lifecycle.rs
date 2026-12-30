@@ -93,7 +93,7 @@ fn reopen_main(app: &AppHandle) {
             *app.state::<WindowLifecycle>().0.lock().unwrap() = MainWindow::Open;
             focus_lock::bind_window(&window);
         }
-        Err(error) => eprintln!("无法重新打开 Stillbox 窗口：{error}"),
+        Err(error) => eprintln!("Could not reopen Stillbox window: {error}"),
     }
 }
 

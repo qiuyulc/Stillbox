@@ -19,12 +19,11 @@ export function sortVaultEntries(entries: Entry[], sort: VaultSort, locale: stri
   }
   return entries.map(entry => ({ entry, value: sort.field === 'name' ? 0 : sortValue(entry) }))
     .sort((a, b) => {
-      const name = cmp(a.entry.name, b.entry.name)
-      if (sort.field === 'name') return direction * name || cmp(a.entry.id, b.entry.id)
+      if (sort.field === 'name') return direction * cmp(a.entry.name, b.entry.name) || cmp(a.entry.id, b.entry.id)
       const hasA = Number.isFinite(a.value)
       const hasB = Number.isFinite(b.value)
       if (hasA !== hasB) return hasA ? -1 : 1
-      return (hasA ? direction * (a.value - b.value) : 0) || name || cmp(a.entry.id, b.entry.id)
+      return (hasA ? direction * (a.value - b.value) : 0) || cmp(a.entry.name, b.entry.name) || cmp(a.entry.id, b.entry.id)
     })
     .map(({ entry }) => entry)
 }

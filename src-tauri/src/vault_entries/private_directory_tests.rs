@@ -32,10 +32,11 @@ fn fixture() -> (tempfile::TempDir, Backend) {
             ],
         }),
         private_view: false,
-        status: String::new(),
-        error: String::new(),
+        status: None,
+        error: None,
         recovery_code: None,
         video_chunks: HashMap::new(),
+        active_transfer: Default::default(),
         preview_generation: 0,
         http_tokens: HashMap::new(),
     };
@@ -202,9 +203,8 @@ fn privacy_move_rejects_locked_out_of_view_or_same_name_files() {
     )
     .unwrap();
     let before = fs::read(app.repository.join("index.dat")).unwrap();
-    assert!(change_entry_visibility(&mut app, "ordinary", true, None)
-        .unwrap_err()
-        .contains("同名"));
+    assert_eq!(change_entry_visibility(&mut app, "ordinary", true, None)
+        .unwrap_err(), Message::PrivateConflict);
     assert!(change_entry_visibility(&mut app, "nested", true, None).is_err());
     app.switch_directory_view(true).unwrap();
     assert!(change_entry_visibility(&mut app, "private-folder", true, None).is_err());
@@ -292,19 +292,13 @@ fn folder_move_rejects_name_conflicts_and_stale_or_missing_confirmation() {
     .unwrap();
     let before = fs::read(app.repository.join("index.dat")).unwrap();
     let moving_in = ["conflicting-folder".to_string()];
-    assert!(
-        change_entry_visibility(&mut app, "conflicting-folder", true, Some(&moving_in))
-            .unwrap_err()
-            .contains("同名")
-    );
+    assert_eq!(change_entry_visibility(&mut app, "conflicting-folder", true, Some(&moving_in))
+            .unwrap_err(), Message::PrivateConflict);
     assert!(change_entry_visibility(&mut app, "outer", true, None).is_err());
     app.switch_directory_view(true).unwrap();
     let moving_out = ["private-folder", "nested"].map(str::to_owned);
-    assert!(
-        change_entry_visibility(&mut app, "private-folder", false, Some(&moving_out))
-            .unwrap_err()
-            .contains("同名")
-    );
+    assert_eq!(change_entry_visibility(&mut app, "private-folder", false, Some(&moving_out))
+            .unwrap_err(), Message::PublicConflict);
     assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
 
     app.index
@@ -319,16 +313,10 @@ fn folder_move_rejects_name_conflicts_and_stale_or_missing_confirmation() {
     )
     .unwrap();
     let before = fs::read(app.repository.join("index.dat")).unwrap();
-    assert!(
-        change_entry_visibility(&mut app, "private-folder", false, None)
-            .unwrap_err()
-            .contains("确认")
-    );
-    assert!(
-        change_entry_visibility(&mut app, "private-folder", false, Some(&moving_out[..1]))
-            .unwrap_err()
-            .contains("变更")
-    );
+    assert_eq!(change_entry_visibility(&mut app, "private-folder", false, None)
+            .unwrap_err(), Message::FolderConfirmationRequired);
+    assert_eq!(change_entry_visibility(&mut app, "private-folder", false, Some(&moving_out[..1]))
+            .unwrap_err(), Message::FolderContentsChanged);
     assert_eq!(fs::read(app.repository.join("index.dat")).unwrap(), before);
     assert_eq!(
         app.scoped_entry("nested").unwrap().parent.as_deref(),
@@ -379,4 +367,51 @@ fn importing_into_private_root_is_persisted_without_a_visible_root_entry() {
         .iter()
         .any(|entry| entry.id == PRIVATE_PARENT));
     assert_eq!(fs::read(source).unwrap(), b"fixture");
+}
+
+#[test]
+fn locking_while_import_runs_revokes_access_and_rejects_late_results() {
+    let (temp, mut app) = fixture();
+    // Use an empty index and an independent source folder for a real disk import.
+    save_index(temp.path(), &VaultIndex::default(), app.key.as_ref().unwrap()).unwrap();
+    let original = tempfile::tempdir().unwrap();
+    let file = original.path().join("demo.txt");
+    fs::write(&file, b"transfer test").unwrap();
+    app.http_tokens.insert("token".into(), "ordinary".into());
+    let mut job = transfer::Job::begin(&mut app, None).unwrap();
+    assert!(transfer::Job::begin(&mut app, None).is_err());
+
+    app.locked();
+    assert!(app.key.is_none() && app.index.is_none() && app.http_tokens.is_empty());
+    assert!(app.scoped_entry("ordinary").is_none());
+    assert_eq!(app.snapshot().status, Some(Message::TransferLocked));
+    assert!(app.ensure_idle().is_err());
+
+    let result = file_operations::import_copies(
+        &job.repository, &[file.display().to_string()], None, &job.key, false, &mut job.progress,
+    );
+    let mut notice = None;
+    assert!(job.finish(&mut app, result, Message::BackgroundImportCompleted, |message| notice = Some(message.clone())).is_err());
+    assert_eq!(notice, Some(Message::BackgroundImportCompleted));
+    assert!(app.ensure_idle().is_ok());
+    assert!(app.snapshot().entries.is_empty() && app.index.is_none());
+    let persisted = load_index(temp.path(), &[42; 32]).unwrap();
+    assert_eq!(persisted.entries[0].name, "demo.txt");
+    assert_eq!(fs::read(file).unwrap(), b"transfer test");
+}
+
+#[test]
+fn transfer_release_handles_errors_and_never_forwards_private_details_after_lock() {
+    let (_temp, mut app) = fixture();
+    let job = transfer::Job::begin(&mut app, None).unwrap();
+    let failure: Result<(), Message> = Err(Message::system("file name"));
+    assert_eq!(job.finish(&mut app, failure.clone(), Message::BackgroundImportCompleted, |_| panic!()), failure);
+    drop(transfer::Job::begin(&mut app, None).unwrap());
+    let job = transfer::Job::begin(&mut app, None).unwrap();
+    app.locked();
+    let error = job.finish(&mut app, failure, Message::BackgroundImportCompleted, |message| {
+        assert_eq!(*message, Message::BackgroundTransferFailed);
+    }).unwrap_err();
+    assert_eq!(error, Message::VaultLocked);
+    assert!(app.ensure_idle().is_ok());
 }

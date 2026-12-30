@@ -1,3 +1,4 @@
+import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import { Archive, ChevronRight, FolderLock, KeyRound, RefreshCw } from 'lucide-react'
 import { Button } from '../components/ui/button'
@@ -18,7 +19,7 @@ export function VaultSettingsPage({ repository, privateView, preferences,
   openPrivate: () => void
   backup: () => void
   backupPath: string
-  backupError: string
+  backupError: UiMessage
   busy: boolean
 }) {
   const { t, message } = useI18n()

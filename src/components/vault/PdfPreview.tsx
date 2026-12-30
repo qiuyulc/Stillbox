@@ -1,3 +1,4 @@
+import type { UiMessage } from '../../lib/i18n/messages'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, LockKeyhole, Minus, Plus } from 'lucide-react'
@@ -17,7 +18,7 @@ export function PdfPreview({ id, name }: { id: string; name: string }) {
   const [zoom, setZoom] = useState(defaultZoom)
   const [busy, setBusy] = useState(true)
   const [needsPassword, setNeedsPassword] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
   const passwordInput = useRef<HTMLInputElement>(null)
   // Keep the PDF password only for this mounted preview; never persist it.
   const activePassword = useRef<string | undefined>(undefined)
@@ -29,7 +30,7 @@ export function PdfPreview({ id, name }: { id: string; name: string }) {
     pending.current = true
     const request = ++attempt.current
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       const result = await vaultApi.previewPdfPage(id, index, zoomLevels[level] * 12, password)
       if (request !== attempt.current) return

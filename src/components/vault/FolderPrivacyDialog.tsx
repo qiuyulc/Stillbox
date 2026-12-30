@@ -1,3 +1,4 @@
+import type { UiMessage } from '../../lib/i18n/messages'
 import { FolderLock, FolderOutput } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useI18n } from '../../lib/i18n'
@@ -17,7 +18,7 @@ export function FolderPrivacyDialog({ name, privateView, close, move }: {
   const title = useId()
   const description = useId()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<UiMessage>(null)
 
   useEffect(() => {
     const element = dialog.current
@@ -30,7 +31,7 @@ export function FolderPrivacyDialog({ name, privateView, close, move }: {
     if (pending.current) return
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       if (await move()) close()
       else setError(t("暂时无法移动，请重试。"))

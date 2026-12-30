@@ -1,3 +1,4 @@
+import type { UiMessage } from '../lib/i18n/messages'
 import { useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useI18n } from '../lib/i18n'
@@ -5,7 +6,7 @@ import { errorMessage, vaultApi } from '../lib/vault-api'
 import type { Entry, FolderId, TransferUpdate, VaultState } from '../lib/vault-api'
 
 export type ImportKind = 'files' | 'folder'
-export type ImportReceipt = { status: string; warning: string }
+export type ImportReceipt = { status: VaultState['status']; warning: UiMessage }
 type ImportPlan = { paths: string[]; parent: FolderId; target: string; repository: string; privateView: boolean }
 
 type TransferOptions = {
@@ -15,7 +16,7 @@ type TransferOptions = {
   alive: RefObject<boolean>
   pending: RefObject<boolean>
   setBusy: Dispatch<SetStateAction<boolean>>
-  setError: Dispatch<SetStateAction<string>>
+  setError: Dispatch<SetStateAction<UiMessage>>
   onState: (value: VaultState) => void
   run: (action: () => Promise<VaultState>) => Promise<VaultState | null>
 }
@@ -29,7 +30,7 @@ export function useVaultTransfers({
   const [progress, setProgress] = useState<TransferUpdate | null>(null)
   const [transfer, setTransfer] = useState<'export' | 'backup' | null>(null)
   const [backupPath, setBackupPath] = useState('')
-  const [backupError, setBackupError] = useState('')
+  const [backupError, setBackupError] = useState<UiMessage>(null)
   const report = (update: TransferUpdate) => { if (alive.current) setProgress(update) }
 
   function prepareImport(paths: string[], target: Entry | undefined) {
@@ -67,7 +68,7 @@ export function useVaultTransfers({
     if (!plan || pending.current) throw t("已有操作正在进行，请稍后重试。")
     pending.current = true
     setBusy(true)
-    setError('')
+    setError(null)
     setProgress(null)
     try {
       const next = await vaultApi.import(plan.paths, plan.parent, moveOriginals, plan.repository, plan.privateView, report)
@@ -103,7 +104,7 @@ export function useVaultTransfers({
   async function backupVault() {
     if (pending.current || picking.current) return
     picking.current = true
-    setBackupError('')
+    setBackupError(null)
     try {
       const parent = await vaultApi.pickBackupDirectory(false)
       if (!parent || !alive.current || pending.current) return
