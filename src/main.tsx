@@ -14,7 +14,7 @@ function preventAccidentalSelection(event: Event) {
   const element = node instanceof Element ? node : node instanceof Node ? node.parentElement : null
   const selectable = element?.closest(
     'input:not([type="range"]), textarea, [contenteditable="true"], .viewerBody pre, .error, ' +
-    '.recovery-words, .code, .repository-error, .move-destination-error, .recovery-key-error, ' +
+    '.recovery-words, .code, .compact-dialog-error, ' +
     '.image-fallback, .preview-message[role="alert"]',
   )
   if (!selectable) event.preventDefault()

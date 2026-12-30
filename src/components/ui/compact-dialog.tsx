@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import type { LucideIcon } from 'lucide-react'
+import './compact-dialog.css'
 
 export function CompactDialog({ title, children, close, initialFocus, busy = false, alert = false,
-  description, icon, className = '' }: {
+  description, className = '' }: {
   title: string
   children: ReactNode
   close: () => void
@@ -10,26 +12,38 @@ export function CompactDialog({ title, children, close, initialFocus, busy = fal
   busy?: boolean
   alert?: boolean
   description?: string
-  icon?: ReactNode
   className?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current
-    element?.showModal()
-    initialFocus?.current?.focus()
-    return () => element?.close()
+    if (!element) return
+    element.showModal()
+    initialFocus?.current?.focus({ preventScroll: true })
+    return () => element.close()
   }, [initialFocus])
 
-  return <dialog ref={dialog} className={'recovery-key-dialog compact-dialog ' + className}
+  return <dialog ref={dialog} className={('compact-dialog ' + className).trim()}
     role={alert ? 'alertdialog' : undefined} aria-labelledby={titleId} aria-describedby={description}
     aria-busy={busy} onCancel={event => { event.preventDefault(); if (!busy) close() }}>
-    {icon ? <header className="compact-dialog-heading">
-      <span className="compact-dialog-icon" aria-hidden="true">{icon}</span>
-      <h2 id={titleId}>{title}</h2>
-    </header> : <h2 id={titleId}>{title}</h2>}
+    <h2 id={titleId}>{title}</h2>
     {children}
   </dialog>
+}
+
+export function DialogItem({ icon: Icon, label, id, detail }: {
+  icon: LucideIcon
+  label: string
+  id?: string
+  detail?: string
+}) {
+  return <div className="compact-dialog-item" id={id}>
+    <Icon size={16} aria-hidden="true" />
+    <div>
+      <bdi title={label}>{label}</bdi>
+      {detail && <small><bdi>{detail}</bdi></small>}
+    </div>
+  </div>
 }

@@ -1,11 +1,11 @@
 import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
-import { Check, ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, HardDrive } from 'lucide-react'
+import { Check, ChevronRight, Folder, File, FolderOpen, FolderPlus, HardDrive } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { VaultSettingsDialog } from './vault/VaultSettingsDialog'
+import { CompactDialog, DialogItem } from './ui/compact-dialog'
 
 type Entry = { id: string; parent?: string | null; name: string; is_dir: boolean }
 type Props = {
@@ -193,14 +193,14 @@ export function MoveDialog({ entries, items, sourceParent: source, error, onClos
   const createError = !pending && attempted === 'create' ? localError || error : ''
 
   return (
-    <VaultSettingsDialog className="move-destination-dialog" title={t("移动到")} icon={<FolderInput size={17} />}
+    <CompactDialog className="move-destination-dialog" title={t("移动到")}
       description={selectionId} initialFocus={cancelButton} busy={pending !== null}
       close={() => {
         if (submitting.current) return
         if (creatingUnder !== null) cancelCreate()
         else onClose()
       }}>
-      <p id={selectionId} className="vault-dialog-note move-destination-subtitle" title={itemLabel}>{itemLabel}</p>
+      <DialogItem id={selectionId} icon={items.length === 1 && items[0].is_dir ? Folder : File} label={itemLabel} />
       <div className="move-destination-body">
         <div className="move-destination-toolbar">
           <h3>{t("选择目标文件夹")}</h3>
@@ -227,14 +227,14 @@ export function MoveDialog({ entries, items, sourceParent: source, error, onClos
               {t("创建")}
             </Button>
           </div>
-          {createError && <p className="move-destination-error" id={newFolderErrorId} role="alert">{message(createError)}</p>}
+          {createError && <p className="compact-dialog-error" id={newFolderErrorId} role="alert">{message(createError)}</p>}
         </form>}
-        {attempted === 'move' && !pending && error && <p className="move-destination-error" role="alert">{message(error)}</p>}
+        {attempted === 'move' && !pending && error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
       </div>
       <footer className="compact-dialog-actions move-destination-footer">
         <Button ref={cancelButton} variant="vault" type="button" disabled={pending !== null} onClick={onClose}>{t("取消")}</Button>
         <Button variant="vault" type="button" className="primary" disabled={!canMove} loadingLabel={pending === 'move' && t("正在移动…")} onClick={submit}>{t("移动到这里")}</Button>
       </footer>
-    </VaultSettingsDialog>
+    </CompactDialog>
   )
 }

@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef } from 'react'
-import { Archive } from 'lucide-react'
+import { useId } from 'react'
 import { useI18n } from '../lib/i18n'
 import { formatFileSize } from '../lib/format-file-size'
 import type { TransferUpdate } from '../lib/vault-api'
-import { VaultSettingsDialog } from './vault/VaultSettingsDialog'
+import { CompactDialog } from './ui/compact-dialog'
 
 const phases = {
   preparingImport: '正在准备锁入…',
@@ -43,25 +42,8 @@ export function TransferProgress({ update, fallback, note }: {
 
 export function TransferDialog({ update, backup }: { update: TransferUpdate | null; backup: boolean }) {
   const { t } = useI18n()
-  if (backup) return <VaultSettingsDialog title={t('备份保险箱')} icon={<Archive size={17} />} close={() => {}} busy>
-    <TransferProgress update={update} fallback="copyingBackup" note={t('备份保持加密，不改变原仓库。')} />
-  </VaultSettingsDialog>
-  return <RestoreProgressDialog update={update} />
-}
-
-function RestoreProgressDialog({ update }: { update: TransferUpdate | null }) {
-  const { t } = useI18n()
-  const modal = useRef<HTMLDialogElement>(null)
-  const title = useId()
-  useEffect(() => {
-    const element = modal.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
-  return <dialog ref={modal} className="recovery-key-dialog transfer-dialog" aria-labelledby={title} onCancel={event => event.preventDefault()}>
-    <header className="recovery-key-header"><h2 id={title}>{t('恢复到明文位置')}</h2></header>
-    <div className="recovery-key-body">
-      <TransferProgress update={update} fallback="preparingRestore" note={t('仓库里的加密原件不会改变。')} />
-    </div>
-  </dialog>
+  return <CompactDialog className="transfer-dialog" title={t(backup ? '备份保险箱' : '恢复到明文位置')} close={() => {}} busy>
+    <TransferProgress update={update} fallback={backup ? 'copyingBackup' : 'preparingRestore'}
+      note={t(backup ? '备份保持加密，不改变原仓库。' : '仓库里的加密原件不会改变。')} />
+  </CompactDialog>
 }

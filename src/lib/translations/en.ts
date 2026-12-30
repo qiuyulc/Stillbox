@@ -32,7 +32,7 @@ const entries = `
 本地加密文件保险箱|Local encrypted file vault
 无法确认操作结果，请检查原件和仓库后再重试。|Could not verify the result. Check the original files and the vault before retrying.
 锁入 {0} 项|Import items ({0})
-目标位置：|Destination:
+目标位置：{0}|Destination: {0}
 锁入完成|Import complete
 废纸篓里的原件不受保险箱保护。|Originals in Trash are not protected by the vault.
 如何处理原件？|What should happen to the originals?

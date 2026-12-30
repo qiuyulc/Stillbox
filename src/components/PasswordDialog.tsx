@@ -1,12 +1,11 @@
 import type { UiMessage } from '../lib/i18n/messages'
 import { errorMessage } from '../lib/vault-api'
 import { useI18n } from '../lib/i18n'
-import { KeyRound } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { VaultSettingsDialog } from './vault/VaultSettingsDialog'
+import { CompactDialog } from './ui/compact-dialog'
 
 import type { PasswordChange } from '../lib/vault-api'
 
@@ -47,12 +46,12 @@ export function PasswordDialog({ onClose, onChange }: {
     }
   }
 
-  return <VaultSettingsDialog title={t("修改登录密码")} icon={<KeyRound size={17} />}
+  return <CompactDialog title={t("修改登录密码")}
     description={noteId} initialFocus={currentPassword} busy={busy}
     close={() => { if (!pending.current) onClose() }}>
-    <p className="vault-dialog-note" id={noteId}>{t("文件内容不需要重新加密。")}</p>
+    <p className="compact-dialog-note" id={noteId}>{t("文件内容不需要重新加密。")}</p>
     <form onSubmit={save} aria-describedby={error ? errorId : undefined}>
-      <div className="vault-dialog-fields">
+      <div className="compact-dialog-fields">
         <label>{t("当前密码")}<Input ref={currentPassword} name="current" type="password" autoComplete="current-password" placeholder={t("输入当前密码")} disabled={busy} required /></label>
         <label>{t("新密码")}<Input name="password" type="password" autoComplete="new-password" placeholder={t("至少 10 个字符")} disabled={busy} required /></label>
         <label>{t("确认新密码")}<Input name="confirm" type="password" autoComplete="new-password" placeholder={t("再输入一次新密码")} disabled={busy} required /></label>
@@ -63,5 +62,5 @@ export function PasswordDialog({ onClose, onChange }: {
         <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在保存…")}>{t("保存")}</Button>
       </footer>
     </form>
-  </VaultSettingsDialog>
+  </CompactDialog>
 }

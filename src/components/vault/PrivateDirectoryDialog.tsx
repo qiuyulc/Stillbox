@@ -1,11 +1,10 @@
 import type { UiMessage } from '../../lib/i18n/messages'
 import { useI18n } from '../../lib/i18n'
-import { FolderLock } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
-import { VaultSettingsDialog } from './VaultSettingsDialog'
+import { CompactDialog } from '../ui/compact-dialog'
 import { errorMessage } from '../../lib/vault-api'
 
 export function PrivateDirectoryDialog({ close, enterPrivate }: {
@@ -46,12 +45,12 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
     }
   }
 
-  return <VaultSettingsDialog title={t("进入私密目录")} icon={<FolderLock size={17} />}
+  return <CompactDialog title={t("进入私密目录")}
     description={noteId} initialFocus={passwordInput} busy={busy}
     close={() => { if (!pending.current) close() }}>
-    <p id={noteId} className="vault-dialog-note">{t("请重新输入当前仓库的登录密码。")}</p>
+    <p id={noteId} className="compact-dialog-note">{t("请重新输入当前仓库的登录密码。")}</p>
     <form onSubmit={enter}>
-      <div className="vault-dialog-fields">
+      <div className="compact-dialog-fields">
         <label htmlFor={inputId}>{t("登录密码")}
           <Input ref={passwordInput} id={inputId} name="password" type="password" autoComplete="off" placeholder={t("输入登录密码")}
             disabled={busy} required aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} />
@@ -63,5 +62,5 @@ export function PrivateDirectoryDialog({ close, enterPrivate }: {
         <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在验证…")}>{t("进入私密目录")}</Button>
       </footer>
     </form>
-  </VaultSettingsDialog>
+  </CompactDialog>
 }

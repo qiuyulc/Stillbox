@@ -55,7 +55,6 @@ body{overflow:hidden;}
 /* Folder destination picker */
 .move-tree-expander,.move-tree-option{height:32px;border:1px solid transparent;background:transparent}
 .move-tree-expander{flex:none;width:30px;padding:0}
-.move-destination-subtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .move-destination-body{margin-top:12px}
 .move-destination-body h3{margin:0;color:var(--soft);font-size:12px;font-weight:var(--weight-emphasis)}
 .move-destination-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
@@ -67,7 +66,7 @@ body{overflow:hidden;}
 .move-create-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .move-create-controls input{flex:1 1 120px;min-width:0;height:32px;padding:0 8px;font-size:12px}
 .move-create-controls button{height:32px;padding:0 8px;font-size:11px}
-.move-create-folder .move-destination-error{color:var(--danger-ink)}
+.move-create-folder .compact-dialog-error{color:var(--danger-ink)}
 .move-tree{max-height:min(240px,34vh);margin:0;overflow:auto;padding:4px;list-style:none;border:1px solid var(--line);border-radius:7px;background:var(--sunken)}
 .move-tree-row{display:flex;align-items:center;gap:1px;min-width:0;border-radius:5px;margin:1px 0}
 .move-tree-row:has(button:not(:disabled):hover){background:var(--hover)}
@@ -89,7 +88,6 @@ body{overflow:hidden;}
 .move-destination-path>span{flex:none;color:var(--muted)}
 .move-destination-path strong{min-width:0;overflow-wrap:anywhere;font-weight:var(--weight-emphasis);color:var(--blue-ink)}
 .move-destination-path small{color:var(--muted);font-size:12px}
-.move-destination-error{margin:9px 0 0;font-size:12px;color:var(--danger-ink)}
 
 /* The file list occupies the full work area until a preview is requested. */
 .vault-work-pane{height:100%;min-width:0}
@@ -122,31 +120,13 @@ body{overflow:hidden;}
 .folder-breadcrumb .breadcrumb-link:hover{background:var(--hover);color:var(--blue-ink)}
 .folder-breadcrumb .breadcrumb-current{color:var(--ink);font-weight:var(--weight-emphasis)}
 
-.recovery-key-dialog{position:fixed;inset:0;margin:auto;width:min(510px,calc(100vw - 40px));max-height:calc(100vh - 56px);overflow:auto;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 18px 65px var(--modal-shadow)}
-.recovery-key-dialog::backdrop{background:var(--overlay)}
-.recovery-key-header{display:flex;align-items:center;gap:10px;padding:18px 20px;border-bottom:1px solid var(--line);color:var(--blue-ink)}
-.recovery-key-header h2{font-size:17px;font-weight:var(--weight-title);color:var(--ink)}
-.recovery-key-body{padding:18px 20px;color:var(--soft);font-size:13px;line-height:1.6}
-.recovery-key-warning{display:flex;align-items:center;gap:8px;margin-bottom:12px;padding:9px 11px;border:1px solid var(--danger-border);border-radius:6px;background:var(--danger-surface);color:var(--danger-ink)}
-.recovery-key-warning svg{flex:none}
-.recovery-key-footer{display:flex;justify-content:end;gap:8px;margin:0;padding:12px 20px;border-top:1px solid var(--line)}
 .recovery-words{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:14px 0;padding:0;list-style:none;font-size:13px;user-select:text}
 .recovery-words li{display:flex;align-items:baseline;gap:6px;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--sunken)}
 .recovery-words li span{flex:none;min-width:18px;color:var(--muted);font-variant-numeric:tabular-nums}
 .recovery-words code{overflow-wrap:anywhere;color:var(--blue-ink)}
-.recovery-key-note{color:var(--muted)}
-.recovery-key-error{margin-top:10px;color:var(--danger-ink)}
 
-.repository-dialog{position:fixed;inset:0;margin:auto;width:min(560px,calc(100vw - 40px));max-height:calc(100vh - 56px);overflow:auto;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 18px 65px var(--modal-shadow)}
-.repository-dialog::backdrop{background:var(--overlay)}
-.repository-dialog-header{display:flex;align-items:start;justify-content:space-between;gap:10px;padding:18px 20px;border-bottom:1px solid var(--line)}
-.repository-dialog-header h2{font-size:17px;font-weight:var(--weight-title)}
-.repository-dialog-header p{margin-top:4px;color:var(--muted);font-size:12px}
-.repository-close{display:grid;place-items:center;width:32px;height:32px;padding:0;border-color:transparent;background:transparent}
-.repository-close:hover{background:var(--hover)}
-.repository-dialog-body{padding:16px 20px 20px}
-.repository-tools{display:flex;flex-wrap:wrap;gap:8px}
-.repository-tools button{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.repository-tools{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.repository-tools button{display:inline-flex;padding:5px 9px;min-height:29px;align-items:center;gap:6px;font-size:12px}
 .repository-tools .repository-find{border-color:var(--blue-border);background:var(--blue-wash);color:var(--blue-ink)}
 .repository-tools .repository-find:hover{background:var(--blue-hover)}
 .repository-section{margin-top:16px}
@@ -162,7 +142,7 @@ body{overflow:hidden;}
 .repository-location strong,.repository-location small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .repository-location strong{color:var(--ink);font-size:12px;font-weight:var(--weight-regular)}
 .repository-location small{color:var(--muted);font-size:11px}
-.repository-current,.repository-status,.repository-empty,.repository-error{font-size:11px;color:var(--muted)}
+.repository-current,.repository-status,.repository-empty{font-size:11px;color:var(--muted)}
 .repository-current{flex:none;color:var(--blue-ink)}
 .repository-unavailable .repository-current{color:var(--muted)}
 .repository-unavailable>svg{opacity:.6}
@@ -174,19 +154,13 @@ body{overflow:hidden;}
 .repository-action-menu{min-width:0;max-width:calc(100vw - 16px);border-radius:7px}
 .repository-action-menu button{display:flex;align-items:center;gap:8px;white-space:nowrap;padding:7px 10px}
 .repository-action-menu svg{flex:none}
-.repository-trash-confirm{display:grid;gap:12px}
-.repository-trash-target{display:grid;gap:3px;padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--sunken);overflow-wrap:anywhere}
-.repository-trash-target small{color:var(--muted)}
-.repository-trash-buttons{display:flex;justify-content:flex-end;gap:8px}
-.repository-dialog .repository-trash-action{color:var(--danger-ink);border-color:var(--danger-border)}
 .repository-empty{padding:8px 0}
-.repository-status,.repository-error{margin-top:8px}
-.repository-error{color:var(--danger-ink)}
+.repository-status{margin-top:8px}
 
 /* Desktop chrome stays unselectable, even when a drag starts between controls. */
 #root,button{-webkit-user-select:none;user-select:none}
 .vault-form-control,.viewerBody pre,.error,.recovery-words,.code,
-.repository-error,.move-destination-error,.recovery-key-error,.image-fallback,
+.compact-dialog-error,.image-fallback,
 .preview-message[role=alert]{
   -webkit-user-select:text;user-select:text
 }
@@ -206,16 +180,11 @@ body{overflow:hidden;}
 .files-empty-title{color:var(--muted);font-size:13px}
 .files-empty-action{padding:5px 10px;border-color:var(--blue-border);background:var(--blue-wash);color:var(--blue-ink);font-size:12px}
 .files-empty-action:hover{border-color:var(--blue-border-strong);background:var(--blue-hover)}
-.password-dialog label{display:block;margin-top:12px;color:var(--soft);font-size:12px}
-.password-dialog .vault-form-control{margin-top:5px}
-.password-dialog-error{margin-bottom:0}
 
-.import-destination{display:flex;align-items:baseline;gap:4px}
-.import-destination strong{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--blue-ink)}
 .import-options-title{margin:14px 0 7px;color:var(--ink);font-weight:var(--weight-emphasis)}
 .import-options{min-inline-size:0;margin:0;padding:0;border:0}
 .import-options label+label{margin-top:8px}
-.import-options label{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--sunken);cursor:pointer}
+.import-options label{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:5px;background:var(--sunken);cursor:pointer}
 .import-options label:has(:checked){background:var(--blue-wash);border-color:var(--blue-border-strong)}
 .import-options label svg{flex:none;color:var(--blue)}
 .import-options label small,.import-options label strong{display:block}
@@ -224,10 +193,6 @@ body{overflow:hidden;}
 .import-option-radio:focus{outline:none}
 [data-keyboard-navigation] .import-options label:has(:focus-visible){box-shadow:inset 0 0 0 1px var(--accent)}
 
-.vault-settings-dialog .settings-close{display:grid;place-items:center;margin-left:auto;padding:0;width:30px;height:30px;border-color:transparent;background:transparent}
-.vault-settings-dialog .settings-close:hover{background:var(--hover)}
-.vault-settings-dialog .settings-entry{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:10px 12px;background:var(--blue-subtle);border-color:var(--blue-border)}
-.vault-settings-dialog .settings-entry:hover{background:var(--blue-hover);border-color:var(--blue-border-strong)}
 .settings-entry>svg{flex:none;color:var(--blue)}
 .settings-entry>span{flex:1;min-width:0}
 .settings-entry strong,.settings-entry small{display:block}
@@ -236,11 +201,7 @@ body{overflow:hidden;}
 .entry-privacy-action{display:inline-flex;align-items:center;gap:6px}
 .entry-privacy-action>svg{flex:none}
 
-.private-password-body label{display:block;margin:12px 0 5px;color:var(--soft);font-size:12px}
-.private-password-body .error{margin-bottom:0}
 
-.delete-dialog .recovery-key-header{color:var(--danger-ink)}
-.delete-entry-name{margin:0 0 6px;color:var(--ink);font-size:14px;font-weight:var(--weight-emphasis);overflow-wrap:anywhere}
 
 .settings-list{display:grid;gap:15px}
 .settings-list section{display:grid;gap:6px}
@@ -307,5 +268,5 @@ body{overflow:hidden;}
 /* Keep emphasis for hierarchy and safety rather than every inline label. */
 h1,h2{color:var(--ink-strong);font-weight:var(--weight-title)}
 b,strong{font-weight:var(--weight-emphasis)}
-.logoLine b,.recovery-key-warning strong{font-weight:var(--weight-title)}
+.logoLine b{font-weight:var(--weight-title)}
 .context-menu button,.vault-form-control{font-weight:var(--weight-regular)}

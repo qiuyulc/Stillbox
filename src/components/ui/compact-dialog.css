@@ -1,0 +1,76 @@
+.compact-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - 56px);
+  overflow: auto;
+  padding: 19px 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 12px 38px var(--modal-shadow);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.compact-dialog::backdrop { background: var(--overlay) }
+.compact-dialog.repository-dialog { width: min(500px, calc(100vw - 32px)) }
+.compact-dialog > h2 {
+  margin: 0 0 12px;
+  color: var(--ink-strong);
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: var(--weight-title);
+}
+.compact-dialog-item, .compact-dialog-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--sunken);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.compact-dialog-item svg { flex: none; color: var(--icon-muted) }
+.compact-dialog-item small, .import-receipt small { display: block; color: var(--muted); font-size: 11px }
+.compact-dialog-warning {
+  color: var(--danger-ink);
+  border-color: var(--danger-border);
+  background: var(--danger-surface);
+}
+.compact-dialog-warning svg { flex: none }
+.compact-dialog-note { margin: 0; color: var(--muted) }
+.compact-dialog-item + .compact-dialog-note, .compact-dialog-warning + .compact-dialog-note,
+.import-receipt small { margin-top: 9px }
+.compact-dialog-error { margin: 9px 0 0; color: var(--danger-ink); overflow-wrap: anywhere }
+.compact-dialog-fields { display: grid; gap: 10px; margin-top: 12px }
+.compact-dialog-fields label { display: grid; gap: 4px; color: var(--soft) }
+.compact-dialog-label { display: block; margin: 0 0 5px; color: var(--muted) }
+.compact-dialog .vault-form-control:not([type=radio]) { padding: 7px 9px; font-size: 13px }
+.compact-dialog .recovery-words { font-size: 12px; margin-block: 10px }
+.compact-dialog .recovery-words li { padding: 5px 6px }
+.compact-dialog.transfer-dialog .transfer-progress { margin-block: 0 3px }
+.compact-dialog-actions {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 15px 0 0;
+}
+.compact-dialog-actions button { min-height: 29px; padding: 4px 10px; font-size: 12px }
+.compact-dialog-actions .danger {
+  background: var(--danger-surface);
+  border-color: var(--danger-border);
+  color: var(--danger-ink);
+}
+.compact-dialog-actions .danger:not(:disabled):hover {
+  background: var(--danger-hover);
+  border-color: var(--danger-edge);
+  color: var(--danger-ink);
+}
+@media (max-width: 330px) {
+  .compact-dialog .recovery-words { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}

@@ -1,10 +1,10 @@
 import type { UiMessage } from '../lib/i18n/messages'
 import { errorMessage } from '../lib/vault-api'
 import { useI18n } from '../lib/i18n'
-import { RefreshCw, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { Button } from './ui/button'
-import { VaultSettingsDialog } from './vault/VaultSettingsDialog'
+import { CompactDialog } from './ui/compact-dialog'
 
 export function RecoveryKeyDialog({ onClose, onRegenerate }: {
   onClose: () => void
@@ -41,22 +41,22 @@ export function RecoveryKeyDialog({ onClose, onRegenerate }: {
   }
 
   return (
-    <VaultSettingsDialog title={complete ? t("备份新的恢复助记词") : t("重置恢复助记词")}
-      icon={<RefreshCw size={17} />} description={noteId} initialFocus={cancel} busy={busy} alert
+    <CompactDialog title={complete ? t("备份新的恢复助记词") : t("重置恢复助记词")}
+      description={noteId} initialFocus={cancel} busy={busy} alert
       close={() => { if (!pending.current && !complete) onClose() }}>
       <div>
         {complete ? (
           <>
-            <p id={noteId} className="vault-dialog-note" role="status">{t("按顺序抄下这 12 个单词，妥善保管。关闭后，不会再次显示这组助记词。")}</p>
+            <p id={noteId} className="compact-dialog-note" role="status">{t("按顺序抄下这 12 个单词，妥善保管。关闭后，不会再次显示这组助记词。")}</p>
             <ol className="recovery-words" aria-label={t("新的 12 个恢复助记词")}>
               {words.map((word, index) => <li key={index}><span aria-hidden="true">{index + 1}.</span><code>{word}</code></li>)}
             </ol>
-            <p className="vault-dialog-note">{t("旧助记词已失效。登录密码没有变化。")}</p>
+            <p className="compact-dialog-note">{t("旧助记词已失效。登录密码没有变化。")}</p>
           </>
         ) : (
           <>
-            <div className="vault-dialog-warning"><TriangleAlert size={15} aria-hidden="true" /><strong>{t("重置成功后，旧助记词将立即作废。")}</strong></div>
-            <p id={noteId} className="vault-dialog-note">{t("新助记词只显示一次，请准备好抄写。重置不会更改登录密码，也不会重新加密文件。")}</p>
+            <div className="compact-dialog-warning"><TriangleAlert size={15} aria-hidden="true" /><strong>{t("重置成功后，旧助记词将立即作废。")}</strong></div>
+            <p id={noteId} className="compact-dialog-note">{t("新助记词只显示一次，请准备好抄写。重置不会更改登录密码，也不会重新加密文件。")}</p>
             {error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
           </>
         )}
@@ -71,6 +71,6 @@ export function RecoveryKeyDialog({ onClose, onRegenerate }: {
           </>
         )}
       </footer>
-    </VaultSettingsDialog>
+    </CompactDialog>
   )
 }

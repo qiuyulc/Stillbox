@@ -5,7 +5,7 @@ import { useId, useRef, useState } from 'react'
 import { errorMessage } from '../../lib/vault-api'
 import type { Entry } from '../../lib/vault-api'
 import { Button } from '../ui/button'
-import { CompactDialog } from '../ui/compact-dialog'
+import { CompactDialog, DialogItem } from '../ui/compact-dialog'
 
 export function DeleteDialog({ entries, count, close, remove }: {
   entries: Entry[]
@@ -45,18 +45,15 @@ export function DeleteDialog({ entries, count, close, remove }: {
     title={!entry ? t("确认批量删除") : entry.is_dir ? t("确认删除文件夹") : t("确认删除文件")}
     description={filename + ' ' + description}
     close={() => { if (!pending.current) close() }} initialFocus={cancel} busy={busy} alert>
-    <div className="delete-confirmation-item">
-      <ItemIcon size={16} aria-hidden="true" />
-      <bdi id={filename} title={label}>{label}</bdi>
-    </div>
-    <p className="delete-confirmation-note" id={description}>
+    <DialogItem id={filename} icon={ItemIcon} label={label} />
+    <p className="compact-dialog-note" id={description}>
       {nested > 0 && <>{t("其中的文件夹还包含 {0} 项内容，也会一并删除。", nested)}{' '}</>}
       {t("删除后不会移到废纸篓，也无法在应用内撤销。")}
     </p>
     {error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
     <footer className="compact-dialog-actions">
       <Button ref={cancel} variant="vault" disabled={busy} onClick={close}>{t("取消")}</Button>
-      <Button variant="vault" className="delete-confirmation-submit" loadingLabel={busy && t("正在删除…")} onClick={confirm}>
+      <Button variant="vault" className="danger" loadingLabel={busy && t("正在删除…")} onClick={confirm}>
         {t("确认删除")}
       </Button>
     </footer>

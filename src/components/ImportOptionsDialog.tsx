@@ -1,9 +1,10 @@
 import type { UiMessage } from '../lib/i18n/messages'
 import { errorMessage } from '../lib/vault-api'
 import { useI18n } from '../lib/i18n'
-import { Check, Copy, FolderLock, Trash2 } from 'lucide-react'
+import { Copy, FolderLock, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { CompactDialog, DialogItem } from './ui/compact-dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { TransferProgress } from './TransferProgress'
@@ -18,20 +19,13 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
   onConfirm: (moveOriginals: boolean) => Promise<ImportReceipt>
 }) {
   const { t, message } = useI18n()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const done = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
-  const title = useId()
   const originalsLabel = useId()
   const [move, setMove] = useState(false)
   const [busy, setBusy] = useState(false)
   const [receipt, setReceipt] = useState<ImportReceipt | null>(null)
   const [error, setError] = useState<UiMessage>(null)
-
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -50,31 +44,23 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
   }
 
   useEffect(() => {
-    if (receipt) dialog.current?.querySelector<HTMLButtonElement>('.import-receipt-done')?.focus()
+    if (receipt) done.current?.focus()
   }, [receipt])
 
-  return <dialog ref={dialog} className="recovery-key-dialog import-options-dialog" aria-labelledby={title}
-    onCancel={event => { event.preventDefault(); if (!pending.current) onClose() }}>
+  return <CompactDialog className="import-options-dialog" title={receipt ? t("锁入完成") : t("锁入 {0} 项", count)}
+    busy={busy} close={() => { if (!pending.current) onClose() }}>
     {receipt ? <>
-      <header className="recovery-key-header">
-        <Check size={19} aria-hidden="true" />
-        <h2 id={title}>{t("锁入完成")}</h2>
-      </header>
-      <div className="recovery-key-body import-receipt">
+      <div className="import-receipt">
         <p role="status">{message(receipt.status)}</p>
-        {receipt.warning && <p className="error" role="alert">{message(receipt.warning)}</p>}
+        {receipt.warning && <p className="compact-dialog-error" role="alert">{message(receipt.warning)}</p>}
         {move && <small>{t("废纸篓里的原件不受保险箱保护。")}</small>}
       </div>
-      <footer className="recovery-key-footer">
-        <Button variant="vault" className="primary import-receipt-done" onClick={onClose}>{t("完成")}</Button>
+      <footer className="compact-dialog-actions">
+        <Button variant="vault" ref={done} className="primary" onClick={onClose}>{t("完成")}</Button>
       </footer>
     </> : <form onSubmit={submit}>
-      <header className="recovery-key-header">
-        <FolderLock size={19} aria-hidden="true" />
-        <h2 id={title}>{t("锁入 {0} 项", count)}</h2>
-      </header>
-      <div className="recovery-key-body">
-        <p className="import-destination">{t("目标位置：")}<strong title={target}>{target}</strong></p>
+      <div>
+        <DialogItem icon={FolderLock} label={t("目标位置：{0}", target)} />
         <p id={originalsLabel} className="import-options-title">{t("如何处理原件？")}</p>
         <fieldset className="import-options" aria-labelledby={originalsLabel} disabled={busy}>
           <label>
@@ -90,12 +76,12 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
         </fieldset>
         {busy && <TransferProgress update={progress} fallback="preparingImport"
           note={move ? t("加密副本保存前，原件不会移动。") : t("本次操作会保留原件。")} />}
-        {error && <p className="error" role="alert">{message(error)}</p>}
+        {error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
       </div>
-      <footer className="recovery-key-footer">
+      <footer className="compact-dialog-actions">
         <Button variant="vault" disabled={busy} onClick={onClose}>{t("取消")}</Button>
         <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在锁入并校验…")}>{move ? t("锁入并移走原件") : t("锁入并保留原件")}</Button>
       </footer>
     </form>}
-  </dialog>
+  </CompactDialog>
 }

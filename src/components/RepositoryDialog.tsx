@@ -1,8 +1,9 @@
 import { LoadingStatus } from './ui/loading'
 import type { BackendMessage, UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
-import { ArchiveRestore, Clock3, FolderOpen, HardDrive, MoreHorizontal, Search, Trash2, X } from 'lucide-react'
+import { ArchiveRestore, Clock3, FolderOpen, HardDrive, MoreHorizontal, Search, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { CompactDialog, DialogItem } from './ui/compact-dialog'
 import { Button } from './ui/button'
 import { errorMessage, vaultApi } from '../lib/vault-api'
 import type { RecentRepository, RepositoryScan, TransferUpdate } from '../lib/vault-api'
@@ -22,8 +23,9 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
   restore: (source: string, parent: string, progress: (value: TransferUpdate) => void) => Promise<boolean>
 }) {
   const { t, message } = useI18n()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const title = useId()
+  const choices = useRef<HTMLDivElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const description = useId()
   const menuId = useId()
   const menuElement = useRef<HTMLDivElement>(null)
   const menuTrigger = useRef<HTMLButtonElement | null>(null)
@@ -36,12 +38,6 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const cancelTrash = useRef<HTMLButtonElement>(null)
   const [error, setError] = useState<UiMessage>(null)
-
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
 
   useEffect(() => {
     let active = true
@@ -91,7 +87,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
     setConfirmation(null)
     // The list is mounted again on the next frame.
     window.requestAnimationFrame(() => {
-      const trigger = Array.from(dialog.current?.querySelectorAll<HTMLButtonElement>('.repository-more') ?? [])
+      const trigger = Array.from(choices.current?.querySelectorAll<HTMLButtonElement>('.repository-more') ?? [])
         .find(element => element.dataset.repository === path)
       trigger?.focus({ preventScroll: true })
     })
@@ -175,32 +171,34 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
     </li>
   }
 
-  return <dialog ref={dialog} className="repository-dialog" aria-labelledby={title}
-    onCancel={event => {
-      event.preventDefault()
-      if (task.current) return
-      if (menu) {
-        setMenu(null)
-        menuTrigger.current?.focus({ preventScroll: true })
-      } else if (confirmation) closeConfirmation()
-      else onClose()
-    }}>
-    <header className="repository-dialog-header">
-      <div><h2 id={title}>{t(confirmation ? "将仓库移到废纸篓" : "切换仓库")}</h2><p>{t(confirmation ? "整个仓库及其中的加密文件都会移到废纸篓。备份不会动。" : "选择仓库后，需要用它自己的密码解锁。")}</p></div>
-      <Button variant="vault" className="repository-close" aria-label={t("关闭")} disabled={busy !== null} onClick={onClose}><X size={18} /></Button>
-    </header>
-    <div className="repository-dialog-body">
-      {confirmation ? <div className="repository-trash-confirm">
-        <div className="repository-trash-target"><strong>{name(confirmation)}</strong><small>{confirmation}</small></div>
-        {confirmation === current && <p className="repository-status">{t("这是当前仓库。继续会先关闭它，再返回仓库设置页面。")}</p>}
-        {error && <p className="repository-error" role="alert">{message(error)}</p>}
-        <div className="repository-trash-buttons">
-          <Button ref={cancelTrash} variant="vault" disabled={busy !== null} onClick={closeConfirmation}>{t("取消")}</Button>
-          <Button variant="vault" className="repository-trash-action" disabled={busy !== null} loadingLabel={busy === 'trash' && t("正在移到废纸篓…")} onClick={() => void perform('trash', confirmation)}>
-            {t("移到废纸篓")}
-          </Button>
-        </div>
-      </div> : <>
+  function dismiss() {
+    if (task.current) return
+    if (menu) {
+      setMenu(null)
+      menuTrigger.current?.focus({ preventScroll: true })
+    } else if (confirmation) closeConfirmation()
+    else onClose()
+  }
+
+  return <CompactDialog className={confirmation ? 'repository-confirmation' : 'repository-dialog'}
+    title={t(confirmation ? "将仓库移到废纸篓" : "切换仓库")}
+    description={description} alert={!!confirmation} initialFocus={closeButton} busy={busy !== null} close={dismiss}>
+    {confirmation ? <>
+      <DialogItem icon={HardDrive} label={name(confirmation)} detail={confirmation} />
+      <p id={description} className="compact-dialog-note">
+        {t("整个仓库及其中的加密文件都会移到废纸篓。备份不会动。")}
+        {confirmation === current && <> {t("这是当前仓库。继续会先关闭它，再返回仓库设置页面。")}</>}
+      </p>
+      {error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
+      <footer className="compact-dialog-actions">
+        <Button ref={cancelTrash} variant="vault" disabled={busy !== null} onClick={closeConfirmation}>{t("取消")}</Button>
+        <Button variant="vault" className="danger" disabled={busy !== null}
+          loadingLabel={busy === 'trash' && t("正在移到废纸篓…")} onClick={() => void perform('trash', confirmation)}>
+          {t("移到废纸篓")}
+        </Button>
+      </footer>
+    </> : <div ref={choices}>
+      <p id={description} className="compact-dialog-note">{t("选择仓库后，需要用它自己的密码解锁。")}</p>
       <div className="repository-tools">
         <Button variant="vault" onClick={() => perform('choose')} disabled={busy !== null}>
           <FolderOpen size={16} aria-hidden="true" />{' '}{t("选择目录")}</Button>
@@ -213,7 +211,7 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
         {busy === 'restore' ? t("先选备份，再选新仓库的存放位置；不会覆盖现有仓库。") : busy === 'scan' ? t("选择目录后，将只在该目录内查找…") : busy === 'open' ? t("正在切换仓库…") : busy === 'forget' ? t("正在移除最近使用记录…") : t("请选择仓库所在目录…")}
       </LoadingStatus>}
       {busy === 'restore' && progress && <TransferProgress update={progress} fallback="restoringBackup" />}
-      {error && <p className="repository-error" role="alert">{message(error)}</p>}
+      {error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
       {result && <section className="repository-section" aria-label={t("查找结果")}>
         <h3><Search size={15} aria-hidden="true" />{' '}{t("查找结果")}{' '}<span>{result.repositories.length}</span></h3>
         <p title={result.root} className="repository-root">{result.root}</p>
@@ -230,8 +228,10 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
         {recent?.length ? <ul className="repository-list">{recent.map(item => row(item.path, item.available, true))}</ul>
           : <p className="repository-empty">{recent ? t("还没有最近使用的仓库。") : <LoadingStatus>{t("正在读取…")}</LoadingStatus>}</p>}
       </section>
-      </>}
-    </div>
+      <footer className="compact-dialog-actions">
+        <Button ref={closeButton} variant="vault" disabled={busy !== null} onClick={onClose}>{t("关闭")}</Button>
+      </footer>
+    </div>}
     {menu && !confirmation && <div id={menuId} ref={menuElement} className="context-menu repository-action-menu"
       style={{ right: menu.right, ...(menu.above ? { bottom: menu.edge } : { top: menu.edge }) }}>
       <Button type="button" variant="ghost" className="context-danger" onClick={() => {
@@ -242,5 +242,5 @@ export function RepositoryDialog({ current, onClose, listRecent, scan, choose, o
         <Trash2 size={15} aria-hidden="true" /><span>{t("将仓库移到废纸篓")}</span>
       </Button>
     </div>}
-  </dialog>
+  </CompactDialog>
 }
