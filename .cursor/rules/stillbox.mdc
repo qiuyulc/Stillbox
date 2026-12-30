@@ -1,0 +1,6 @@
+---
+description: Stillbox 项目开发与验收规范
+alwaysApply: true
+---
+
+开始修改或审查前，先读取根目录 AGENTS.md 和 HANDOFF.md，按 CONTRIBUTING.md 验证。规范只在根目录维护。

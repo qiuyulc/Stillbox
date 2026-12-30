@@ -67,6 +67,8 @@ Screenshots use sample files. The interface supports English, Simplified Chinese
 
 ## Run from source
 
+Before contributing or switching AI tools, read the [project conventions](AGENTS.md), [current handoff](HANDOFF.md) and [verification and release guide](CONTRIBUTING.md). After installing dependencies, run `pnpm check:rules` for a quick review or `pnpm check` for the desktop checks.
+
 Install Node.js 24, pnpm, Rust stable, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```bash

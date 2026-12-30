@@ -67,6 +67,8 @@ Stillbox 使用**信封加密**。每个仓库生成一把随机的 **256 位数
 
 ## 从源码运行
 
+参与开发或切换 AI 工具时，请先读[项目约定](AGENTS.md)、[当前交接](HANDOFF.md)和[验证与发布指南](CONTRIBUTING.md)。安装依赖后可用 `pnpm check:rules` 快速检查规范，或用 `pnpm check` 验证桌面项目。
+
 需要 Node.js 24、pnpm、Rust stable 和 [Tauri 2 平台依赖](https://v2.tauri.app/start/prerequisites/)。
 
 ```bash
