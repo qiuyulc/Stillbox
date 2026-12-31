@@ -95,6 +95,8 @@
   "scan_root_unreadable": "无法读取选中的目录",
   "scan_permission_denied": "无法读取选中的目录，请检查访问权限",
   "recents_save_failed": "无法保存最近使用记录",
+  "transfer_cancelled": "传输已取消，原件未改动。",
+  "transfer_cleanup_failed": "临时文件未能全部清理。请检查目标位置，恢复文件时可能留下了部分明文。",
   "transfer_locked": "保险箱已锁定，传输仍在进行。完成后可重新解锁。",
   "operation_busy": "已有操作正在进行，请稍后重试。",
   "background_transfer_failed": "后台传输未完成，请解锁后检查仓库和原件。",

@@ -415,3 +415,18 @@ fn transfer_release_handles_errors_and_never_forwards_private_details_after_lock
     assert_eq!(error, Message::VaultLocked);
     assert!(app.ensure_idle().is_ok());
 }
+
+#[test]
+fn cancelling_before_lock_reports_only_cancellation_and_releases_the_job() {
+    let (_temp, mut app) = fixture();
+    let job = transfer::Job::begin(&mut app, None).unwrap();
+    app.locked();
+    let cancelled: Result<(), Message> = Err(Message::TransferCancelled);
+    let result = job.finish(&mut app, cancelled, Message::BackgroundImportCompleted, |message| {
+        assert_eq!(*message, Message::TransferCancelled);
+    });
+    assert_eq!(result, Err(Message::VaultLocked));
+    assert_eq!(app.snapshot().status, Some(Message::TransferCancelled));
+    assert!(app.snapshot().entries.is_empty());
+    assert!(app.ensure_idle().is_ok());
+}

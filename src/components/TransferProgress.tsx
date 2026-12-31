@@ -1,6 +1,8 @@
-import { useId } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n'
 import { formatFileSize } from '../lib/format-file-size'
+import { vaultApi } from '../lib/vault-api'
+import { Button } from './ui/button'
 import type { TransferUpdate } from '../lib/vault-api'
 import { CompactDialog } from './ui/compact-dialog'
 
@@ -18,6 +20,31 @@ const phases = {
   finishingBackup: '正在保存加密仓库…',
   restoringBackup: '正在从备份复制加密仓库…',
 } as const
+
+export function CancelTransfer({ id }: { id: string }) {
+  const { t } = useI18n()
+  const pending = useRef(false)
+  const [status, setStatus] = useState<'ready' | 'pending' | 'finishing' | 'failed'>('ready')
+
+  async function cancel() {
+    if (pending.current) return
+    pending.current = true
+    setStatus('pending')
+    try {
+      // Only the original transfer response confirms rollback or publication.
+      if (!await vaultApi.cancelTransfer(id)) setStatus('finishing')
+    } catch {
+      pending.current = false
+      setStatus('failed')
+    }
+  }
+
+  return <>
+    {status === 'failed' && <p role="alert" className="compact-dialog-error">{t("未能确认取消请求，请重试或等待传输结果。")}</p>}
+    <Button variant="vault" onClick={cancel} disabled={status === 'finishing'}
+      loadingLabel={status === 'pending' && t("正在取消…")}>{t("取消传输")}</Button>
+  </>
+}
 
 export function TransferProgress({ update, fallback, note }: {
   update: TransferUpdate | null
@@ -45,5 +72,8 @@ export function TransferDialog({ update, backup }: { update: TransferUpdate | nu
   return <CompactDialog className="transfer-dialog" title={t(backup ? '备份保险箱' : '恢复到明文位置')} close={() => {}} busy>
     <TransferProgress update={update} fallback={backup ? 'copyingBackup' : 'preparingRestore'}
       note={t(backup ? '备份保持加密，不改变原仓库。' : '仓库里的加密原件不会改变。')} />
+    {!backup && update?.cancelId && <footer className="compact-dialog-actions">
+      <CancelTransfer key={update.cancelId} id={update.cancelId} />
+    </footer>}
   </CompactDialog>
 }

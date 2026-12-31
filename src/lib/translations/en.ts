@@ -1,6 +1,9 @@
 // The Chinese source text is the fallback. Runtime fields use numbered placeholders.
 const entries = `
 完成|Done
+取消传输|Cancel transfer
+正在取消…|Cancelling…
+未能确认取消请求，请重试或等待传输结果。|Could not confirm cancellation. Try again or wait for the transfer result.
 批量处理|Batch actions
 全选当前列表|Select all visible items
 选择：{0}|Select: {0}
@@ -41,8 +44,8 @@ const entries = `
 锁入成功后移到废纸篓|Move originals to the Trash after import
 校验加密副本并保存索引后才会移动，不会永久删除。|Originals go to the Trash only after verification and saving. They are not permanently deleted.
 取消|Cancel
-正在锁入并校验…|Importing and verifying…
-锁入并移走原件|Import and move originals to Trash
+正在锁入…|Importing…
+锁入并移走原件|Import, then trash originals
 锁入并保留原件|Import and keep originals
 保险箱|Vault
 收起 {0}|Collapse {0}

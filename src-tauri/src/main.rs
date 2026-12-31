@@ -75,6 +75,7 @@ fn main() {
             dialogs::pick_export_file,
             dialogs::pick_export_folder,
             dialogs::pick_backup_directory,
+            transfer::cancel_transfer,
             vault_entries::import_paths,
             vault_entries::create_folder,
             vault_entries::move_entry,

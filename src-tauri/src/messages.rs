@@ -120,6 +120,8 @@ pub(crate) enum Message {
 
     // transfer
     TransferLocked,
+    TransferCancelled,
+    TransferCleanupFailed,
     OperationBusy,
     BackgroundTransferFailed,
     VaultLocked,

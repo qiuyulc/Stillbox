@@ -95,6 +95,8 @@
   "scan_root_unreadable": "Could not read the selected folder",
   "scan_permission_denied": "Could not read the selected folder. Check its permissions.",
   "recents_save_failed": "Could not save recent vaults",
+  "transfer_cancelled": "Transfer cancelled. The original files are unchanged.",
+  "transfer_cleanup_failed": "Could not remove all temporary files. Check the destination. A restore may have left partial unencrypted files.",
   "transfer_locked": "The vault is locked. You can unlock it when the current transfer finishes.",
   "operation_busy": "Another operation is in progress. Try again shortly.",
   "background_transfer_failed": "The transfer did not finish. Unlock the vault and check the vault and original files.",

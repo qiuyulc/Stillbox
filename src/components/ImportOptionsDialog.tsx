@@ -7,7 +7,7 @@ import type { FormEvent } from 'react'
 import { CompactDialog, DialogItem } from './ui/compact-dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { TransferProgress } from './TransferProgress'
+import { CancelTransfer, TransferProgress } from './TransferProgress'
 import type { ImportReceipt } from '../hooks/useVaultTransfers'
 import type { TransferUpdate } from '../lib/vault-api'
 
@@ -34,7 +34,9 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
     setBusy(true)
     setError(null)
     try {
-      setReceipt(await onConfirm(move))
+      const result = await onConfirm(move)
+      if (result.status?.code === 'transfer_cancelled') onClose()
+      else setReceipt(result)
     } catch (cause) {
       setError(errorMessage(cause, "无法确认操作结果，请检查原件和仓库后再重试。"))
     } finally {
@@ -79,8 +81,9 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
         {error && <p className="compact-dialog-error" role="alert">{message(error)}</p>}
       </div>
       <footer className="compact-dialog-actions">
-        <Button variant="vault" disabled={busy} onClick={onClose}>{t("取消")}</Button>
-        <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在锁入并校验…")}>{move ? t("锁入并移走原件") : t("锁入并保留原件")}</Button>
+        {busy ? progress?.cancelId && <CancelTransfer key={progress.cancelId} id={progress.cancelId} />
+          : <Button variant="vault" onClick={onClose}>{t("取消")}</Button>}
+        <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在锁入…")}>{move ? t("锁入并移走原件") : t("锁入并保留原件")}</Button>
       </footer>
     </form>}
   </CompactDialog>

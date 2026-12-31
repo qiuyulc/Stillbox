@@ -30,6 +30,7 @@ export type Preview =
   | { kind: 'message'; message: BackendMessage; name: string }
 export type PdfPageResult = { kind: 'page'; pages: number; image: string } | { kind: 'passwordRequired' | 'wrongPassword' }
 export type TransferUpdate = {
+  cancelId: string | null
   phase: 'preparingImport' | 'encrypting' | 'verifyingImport' | 'finishingImport' | 'trashingOriginals' |
     'preparingRestore' | 'restoringFile' | 'finishingRestore' | 'copyingBackup' | 'verifyingBackup' | 'finishingBackup' | 'restoringBackup'
   name: string | null
@@ -66,6 +67,7 @@ export const vaultApi = {
   findRepositories: () => invoke<RepositoryScan | null>('find_repositories', { locale: fileDialogLocale }),
   pickFiles: () => invoke<string[]>('pick_files', { locale: fileDialogLocale }),
   pickFolder: () => invoke<string | null>('pick_folder', { locale: fileDialogLocale }),
+  cancelTransfer: (id: string) => invoke<boolean>('cancel_transfer', { id }),
   import: (paths: string[], parent: FolderId, moveOriginals: boolean, expectedRepository: string, expectedPrivateView: boolean, progress: ProgressHandler) =>
     invoke<VaultState>('import_paths', { paths, parent, moveOriginals, expectedRepository, expectedPrivateView, onProgress: new Channel(progress) }),
   export: (id: string, target: string, expectedRepository: string, expectedPrivateView: boolean, progress: ProgressHandler) =>

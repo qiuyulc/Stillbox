@@ -106,7 +106,7 @@ fn copy_file(mut source: File, target: &Path, expected: u64, buffer: &mut [u8], 
         target.write_all(&buffer[..len]).map_err(Message::system)?;
         digest.update(&buffer[..len]);
         remaining -= len as u64;
-        progress.advance(len as u64);
+        progress.advance(len as u64)?;
     }
     if source.read(&mut buffer[..1]).map_err(Message::system)? != 0 {
         return Err(Message::BackupLengthMismatch);
@@ -172,8 +172,7 @@ pub(super) fn create(repository: &Path, parent: &Path, key: &[u8; 32], progress:
         }
         progress.stage("verifyingBackup", None, Some(entry.size));
         read_verified_chunks(&dest, key, entry.size, |chunk| {
-            progress.advance(chunk.len() as u64);
-            Ok(())
+            progress.advance(chunk.len() as u64)
         })?;
     }
     let encoded = serde_json::to_vec(&manifest).map_err(Message::system)?;

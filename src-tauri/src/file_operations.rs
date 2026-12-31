@@ -79,6 +79,19 @@ fn import_transaction(
     import_transaction_reporting(repository, sources, parent, key, index, &mut Progress::new(None), commit)
 }
 
+// TempDir's implicit cleanup ignores errors. In particular a cancelled restore
+// must not silently leave partial plaintext behind when the disk goes away.
+fn prepare_output(
+    stage: tempfile::TempDir,
+    write: impl FnOnce(&Path) -> Result<(), Message>,
+) -> Result<tempfile::TempDir, Message> {
+    if let Err(error) = write(stage.path()) {
+        stage.close().map_err(|_| Message::TransferCleanupFailed)?;
+        return Err(error);
+    }
+    Ok(stage)
+}
+
 fn import_transaction_reporting(
     repository: &Path,
     sources: &[String],
@@ -106,33 +119,36 @@ fn import_transaction_reporting(
         .iter()
         .map(|entry| (entry.parent.clone(), entry.name.clone()))
         .collect();
-    let mut batch = ImportBatch { names, staged: staged.path(), key, progress };
     let mut originals = Vec::<Original>::with_capacity(sources.len());
-    for source in sources {
-        let source = Path::new(source);
-        let source_metadata = fs::symlink_metadata(source).map_err(Message::system)?;
-        if is_alias(&source_metadata) {
-            return Err(Message::ImportLink);
+    let staged = prepare_output(staged, |path| {
+        let mut batch = ImportBatch { names, staged: path, key, progress };
+        for source in sources {
+            batch.progress.checkpoint()?;
+            let source = Path::new(source);
+            let source_metadata = fs::symlink_metadata(source).map_err(Message::system)?;
+            if is_alias(&source_metadata) {
+                return Err(Message::ImportLink);
+            }
+            let canonical = fs::canonicalize(source).map_err(Message::system)?;
+            if canonical.starts_with(&repo) || repo.starts_with(&canonical) {
+                return Err(Message::ImportRepository);
+            }
+            if originals.iter().any(|original| {
+                canonical.starts_with(&original.path) || original.path.starts_with(&canonical)
+            }) {
+                return Err(Message::ImportOverlap);
+            }
+            let first_entry = index.entries.len();
+            collect(&canonical, parent.clone(), &mut index, depth, &mut batch)?;
+            originals.push(Original {
+                path: canonical,
+                id: index.entries[first_entry].id.clone(),
+                metadata: source_metadata,
+            });
         }
-        let canonical = fs::canonicalize(source).map_err(Message::system)?;
-        if canonical.starts_with(&repo) || repo.starts_with(&canonical) {
-            return Err(Message::ImportRepository);
-        }
-        if originals.iter().any(|original| {
-            canonical.starts_with(&original.path) || original.path.starts_with(&canonical)
-        }) {
-            return Err(Message::ImportOverlap);
-        }
-        let first_entry = index.entries.len();
-        collect(&canonical, parent.clone(), &mut index, depth, &mut batch)?;
-        originals.push(Original {
-            path: canonical,
-            id: index.entries[first_entry].id.clone(),
-            metadata: source_metadata,
-        });
-    }
 
-    progress.stage("finishingImport", None, None);
+        progress.begin_commit("finishingImport")
+    })?;
     let mut published = PublishedBlobs {
         paths: Vec::new(),
         keep: false,
@@ -342,6 +358,7 @@ fn collect(
     depth: usize,
     batch: &mut ImportBatch<'_>,
 ) -> Result<(), Message> {
+    batch.progress.checkpoint()?;
     vault_tree::check_depth(depth)?;
     let metadata = fs::symlink_metadata(source).map_err(Message::system)?;
     if is_alias(&metadata) {
@@ -371,11 +388,11 @@ fn collect(
             created_at,
             storage_name: None,
         });
-        let mut children = fs::read_dir(source)
-            .map_err(Message::system)?
-            .map(|entry| entry.map(|entry| entry.path()))
-            .collect::<io::Result<Vec<_>>>()
-            .map_err(Message::system)?;
+        let mut children = Vec::new();
+        for child in fs::read_dir(source).map_err(Message::system)? {
+            batch.progress.checkpoint()?;
+            children.push(child.map_err(Message::system)?.path());
+        }
         children.sort();
         for child in children {
             collect(&child, Some(id.clone()), index, depth + 1, batch)?;
@@ -412,8 +429,7 @@ fn verify_copy(source: &Path, encrypted: &Path, key: &[u8; 32], size: u64, progr
         if expected[..chunk.len()] != *chunk {
             return Err(Message::ImportVerificationFailed);
         }
-        progress.advance(chunk.len() as u64);
-        Ok(())
+        progress.advance(chunk.len() as u64)
     })?;
     if plain.read(&mut expected[..1]).map_err(Message::system)? != 0 {
         return Err(Message::OriginalChangedDuringImport);
@@ -458,10 +474,11 @@ pub(super) fn restore_reporting(
         .prefix(".stillbox-restore-")
         .tempdir_in(&parent)
         .map_err(|e| Message::RestoreStageFailed { detail: e.to_string() })?;
-    let payload = stage.path().join("output");
-    restore_entry(&repo, index, entry, &payload, key, progress)?;
-    progress.stage("finishingRestore", None, None);
-    rename_noreplace(&payload, &target).map_err(|error| {
+    let stage = prepare_output(stage, |path| {
+        restore_entry(&repo, index, entry, &path.join("output"), key, progress)?;
+        progress.begin_commit("finishingRestore")
+    })?;
+    rename_noreplace(&stage.path().join("output"), &target).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists || fs::symlink_metadata(&target).is_ok() {
             Message::RestoreConflict
         } else {
@@ -503,6 +520,7 @@ fn restore_entry(
     }
     let mut pending = vec![Step::Write(entry, stage.to_owned())];
     while let Some(step) = pending.pop() {
+        progress.checkpoint()?;
         let (item, path) = match step {
             Step::Sync(path) => { sync_directory(&path); continue; }
             Step::Write(item, path) => (item, path),
@@ -524,6 +542,7 @@ fn restore_entry(
         pending.push(Step::Sync(path.clone()));
         if let Some(branch) = children.get(item.id.as_str()) {
             for child in branch.iter().rev() {
+                progress.checkpoint()?;
                 check_restore_name(&child.name)?;
                 pending.push(Step::Write(child, path.join(&child.name)));
             }
@@ -555,8 +574,7 @@ fn restore_file(
     progress.stage("restoringFile", Some(&entry.name), Some(entry.size));
     read_verified_chunks(&repo.join("data").join(storage), key, entry.size, |chunk| {
         writer.write_all(chunk).map_err(Message::system)?;
-        progress.advance(chunk.len() as u64);
-        Ok(())
+        progress.advance(chunk.len() as u64)
     })?;
     writer
         .flush()
@@ -680,6 +698,51 @@ mod tests {
             .iter()
             .map(|path| path.to_str().unwrap().to_owned())
             .collect()
+    }
+
+    #[test]
+    fn cancel_import_before_publish_preserves_index_and_sources_and_allows_retry() {
+        let (base, vault) = fixture();
+        let small = base.path().join("small");
+        let large = base.path().join("large");
+        let contents = vec![42; CHUNK_SIZE + 17];
+        fs::write(&small, []).unwrap();
+        fs::write(&large, &contents).unwrap();
+        let sources = paths(&[&small, &large]);
+        let before = fs::read(vault.join("index.dat")).unwrap();
+        for phase in ["encrypting", "verifyingImport"] {
+            let mut progress = Progress::cancel_during(phase);
+            let result = import_copies(&vault, &sources, None, &KEY, true, &mut progress);
+            assert!(matches!(result, Err(Message::TransferCancelled)));
+            assert_eq!(fs::read(vault.join("index.dat")).unwrap(), before);
+            assert_eq!(fs::read_dir(vault.join("data")).unwrap().count(), 0);
+            assert!(small.exists());
+            assert_eq!(fs::read(&large).unwrap(), contents);
+        }
+        assert_eq!(import_verified(&vault, &sources, None, &KEY).unwrap().entries.len(), 2);
+    }
+
+    #[test]
+    fn cancel_folder_restore_removes_only_staged_output_and_allows_retry() {
+        let (base, vault) = fixture();
+        let folder = base.path().join("source");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("a"), []).unwrap();
+        let contents = vec![17; CHUNK_SIZE + 7];
+        fs::write(folder.join("b"), &contents).unwrap();
+        let index = import_verified(&vault, &paths(&[&folder]), None, &KEY).unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let target = out.path().join("target");
+        let other = out.path().join("existing");
+        fs::write(&other, b"unchanged").unwrap();
+        let mut progress = Progress::cancel_during("restoringFile");
+        assert_eq!(restore_reporting(&vault, &index, &index.entries[0], &target, &KEY, &mut progress),
+            Err(Message::TransferCancelled));
+        assert!(!target.exists());
+        assert_eq!(fs::read_dir(out.path()).unwrap().count(), 1);
+        assert_eq!(fs::read(other).unwrap(), b"unchanged");
+        restore(&vault, &index, &index.entries[0], &target, &KEY).unwrap();
+        assert_eq!(fs::read(target.join("b")).unwrap(), contents);
     }
 
     #[test]

@@ -49,7 +49,7 @@ pub(crate) struct Backend {
     pub(crate) error: Option<Message>,
     pub(crate) recovery_code: Option<RecoveryPhrase>,
     pub(crate) video_chunks: HashMap<String, ChunkOffsets>,
-    pub(crate) active_transfer: std::sync::Weak<std::sync::atomic::AtomicBool>,
+    pub(crate) active_transfer: std::sync::Weak<crate::transfer::Control>,
     pub(crate) preview_generation: u64,
     pub(crate) http_tokens: HashMap<String, String>,
 }
@@ -77,8 +77,8 @@ impl Backend {
         self.error = None;
     }
     pub(crate) fn locked(&mut self) {
-        if let Some(connected) = self.active_transfer.upgrade() {
-            connected.store(false, std::sync::atomic::Ordering::Release);
+        if let Some(job) = self.active_transfer.upgrade() {
+            job.disconnect();
         }
         self.preview_generation = self.preview_generation.wrapping_add(1);
         if let Some(key) = self.key.as_mut() {

@@ -127,13 +127,13 @@ pub(crate) fn load_index(repo: &Path, key: &[u8; 32]) -> Result<VaultIndex, Mess
 
 #[cfg(test)]
 pub(crate) fn encrypt_file(source: &Path, target: &Path, key: &[u8; 32]) -> Result<u64, Message> {
-    encrypt_file_reporting(source, target, key, |_| {})
+    encrypt_file_reporting(source, target, key, |_| Ok(()))
 }
 pub(crate) fn encrypt_file_reporting(
     source: &Path,
     target: &Path,
     key: &[u8; 32],
-    mut written: impl FnMut(u64),
+    mut written: impl FnMut(u64) -> Result<(), Message>,
 ) -> Result<u64, Message> {
     let mut reader = BufReader::new(File::open(source).map_err(Message::system)?);
     let mut writer = BufWriter::new(File::create(target).map_err(Message::system)?);
@@ -160,7 +160,7 @@ pub(crate) fn encrypt_file_reporting(
             .map_err(Message::system)?;
         writer.write_all(&encrypted).map_err(Message::system)?;
         total += n as u64;
-        written(n as u64);
+        written(n as u64)?;
     }
     writer.flush().map_err(Message::system)?;
     writer

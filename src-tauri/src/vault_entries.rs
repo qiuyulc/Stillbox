@@ -19,6 +19,11 @@ use std::{
 use tauri::{Emitter, Manager, State};
 use uuid::Uuid;
 
+fn cancelled(app: &mut Backend) -> UiState {
+    app.status = Some(Message::TransferCancelled);
+    app.snapshot()
+}
+
 #[tauri::command]
 pub(crate) async fn import_paths(
     paths: Vec<String>,
@@ -50,16 +55,22 @@ pub(crate) async fn import_paths(
         drop(app);
         let result = file_operations::import_copies(
             &job.repository, &paths, parent, &job.key, move_originals, &mut job.progress,
-        ).map_err(|e| Message::ImportFailed { reason: Box::new(e) });
+        ).map_err(|e| match e {
+            Message::TransferCancelled => e,
+            reason => Message::ImportFailed { reason: Box::new(reason) },
+        });
         let status = if result.as_ref().is_ok_and(|report| !report.skipped.is_empty()) {
             Message::BackgroundImportWarning
         } else {
             Message::BackgroundImportCompleted
         };
         let mut app = state.lock().map_err(|_| Message::VaultUnavailable)?;
-        let report = job.finish(&mut app, result, status, |message| {
+        let report = match job.finish(&mut app, result, status, |message| {
             let _ = handle.emit_to("main", "vault-transfer-ended", message);
-        })?;
+        }) {
+            Err(Message::TransferCancelled) => return Ok(cancelled(&mut app)),
+            other => other?,
+        };
         app.index = Some(report.index);
         app.clear_messages();
         app.status = Some(if move_originals {
@@ -533,9 +544,12 @@ pub(crate) async fn export_entry(
             &job.repository, &index, &entry, &target, &job.key, &mut job.progress,
         );
         let mut app = state.lock().map_err(|_| Message::VaultUnavailable)?;
-        job.finish(&mut app, result, Message::BackgroundExportCompleted, |message| {
+        match job.finish(&mut app, result, Message::BackgroundExportCompleted, |message| {
             let _ = handle.emit_to("main", "vault-transfer-ended", message);
-        })?;
+        }) {
+            Err(Message::TransferCancelled) => return Ok(cancelled(&mut app)),
+            other => other?,
+        }
         app.clear_messages();
         app.status = Some(Message::ExportCompleted);
         Ok(app.snapshot())

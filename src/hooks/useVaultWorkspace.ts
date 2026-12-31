@@ -21,7 +21,7 @@ export type FileMenu = { entry: Entry; x: number; y: number; batch?: boolean }
 
 // Keep warnings and any message requiring follow-up visible until the next action.
 const briefSuccess = new Set<MessageCode>([
-  'folder_created', 'renamed', 'moved', 'entries_moved', 'entries_deleted',
+  'transfer_cancelled', 'folder_created', 'renamed', 'moved', 'entries_moved', 'entries_deleted',
   'file_made_private', 'file_made_public', 'folder_made_private', 'folder_made_public',
 ])
 
