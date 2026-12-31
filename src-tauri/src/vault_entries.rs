@@ -1,3 +1,4 @@
+use crate::file_operations::validate_entry_name;
 use crate::messages::Message;
 use crate::{
     file_operations, preview_formats, vault_tree,
@@ -26,7 +27,7 @@ fn cancelled(app: &mut Backend) -> UiState {
 
 #[tauri::command]
 pub(crate) async fn import_paths(
-    paths: Vec<String>,
+    sources: Vec<file_operations::ImportSource>,
     parent: Option<String>,
     move_originals: Option<bool>,
     expected_repository: Option<PathBuf>,
@@ -47,14 +48,14 @@ pub(crate) async fn import_paths(
             return Err(Message::ImportViewChanged);
         }
         let parent = app.resolve_directory(parent)?;
-        if paths.is_empty() {
+        if sources.is_empty() {
             return Ok(app.snapshot());
         }
         let move_originals = move_originals.unwrap_or(false);
         let mut job = transfer::Job::begin(&mut app, Some(on_progress))?;
         drop(app);
         let result = file_operations::import_copies(
-            &job.repository, &paths, parent, &job.key, move_originals, &mut job.progress,
+            &job.repository, &sources, parent, &job.key, move_originals, &mut job.progress,
         ).map_err(|e| match e {
             Message::TransferCancelled => e,
             reason => Message::ImportFailed { reason: Box::new(reason) },
@@ -74,9 +75,9 @@ pub(crate) async fn import_paths(
         app.index = Some(report.index);
         app.clear_messages();
         app.status = Some(if move_originals {
-            Message::ImportMoved { count: paths.len(), moved: report.moved }
+            Message::ImportMoved { count: sources.len(), moved: report.moved }
         } else {
-            Message::ImportKept { count: paths.len() }
+            Message::ImportKept { count: sources.len() }
         });
         if !report.skipped.is_empty() {
             app.error = Some(Message::ImportWarnings {
@@ -88,19 +89,6 @@ pub(crate) async fn import_paths(
     })
     .await
     .map_err(|_| Message::ImportInterrupted)?
-}
-
-fn validate_entry_name(name: &str) -> Result<(), Message> {
-    file_operations::check_restore_name(name).map_err(|_| Message::InvalidName)?;
-    if name.ends_with('.')
-        || name.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-        })
-    {
-        return Err(Message::InvalidName);
-    }
-
-    Ok(())
 }
 
 #[tauri::command]

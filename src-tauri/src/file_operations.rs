@@ -20,6 +20,13 @@ use std::{
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+// The requested name applies only to this top-level index entry.
+#[derive(serde::Deserialize)]
+pub(crate) struct ImportSource {
+    pub path: String,
+    pub name: Option<String>,
+}
+
 pub(super) struct ImportReport {
     pub index: VaultIndex,
     pub moved: usize,
@@ -34,7 +41,7 @@ struct Original {
 
 pub(super) fn import_copies(
     repository: &Path,
-    sources: &[String],
+    sources: &[ImportSource],
     parent: Option<String>,
     key: &[u8; 32],
     move_originals: bool,
@@ -64,7 +71,7 @@ pub(super) fn import_copies(
 #[cfg(test)]
 fn import_verified(
     repository: &Path,
-    sources: &[String],
+    sources: &[ImportSource],
     parent: Option<String>,
     key: &[u8; 32],
 ) -> Result<VaultIndex, Message> {
@@ -73,7 +80,7 @@ fn import_verified(
 
 #[cfg(test)]
 fn import_transaction(
-    repository: &Path, sources: &[String], parent: Option<String>, key: &[u8; 32], index: VaultIndex,
+    repository: &Path, sources: &[ImportSource], parent: Option<String>, key: &[u8; 32], index: VaultIndex,
     commit: impl FnOnce(&VaultIndex) -> Result<(), Message>,
 ) -> Result<(VaultIndex, Vec<Original>), Message> {
     import_transaction_reporting(repository, sources, parent, key, index, &mut Progress::new(None), commit)
@@ -94,7 +101,7 @@ fn prepare_output(
 
 fn import_transaction_reporting(
     repository: &Path,
-    sources: &[String],
+    sources: &[ImportSource],
     parent: Option<String>,
     key: &[u8; 32],
     mut index: VaultIndex,
@@ -124,7 +131,8 @@ fn import_transaction_reporting(
         let mut batch = ImportBatch { names, staged: path, key, progress };
         for source in sources {
             batch.progress.checkpoint()?;
-            let source = Path::new(source);
+            let name = source.name.as_deref();
+            let source = Path::new(&source.path);
             let source_metadata = fs::symlink_metadata(source).map_err(Message::system)?;
             if is_alias(&source_metadata) {
                 return Err(Message::ImportLink);
@@ -139,7 +147,7 @@ fn import_transaction_reporting(
                 return Err(Message::ImportOverlap);
             }
             let first_entry = index.entries.len();
-            collect(&canonical, parent.clone(), &mut index, depth, &mut batch)?;
+            collect(&canonical, name, parent.clone(), &mut index, depth, &mut batch)?;
             originals.push(Original {
                 path: canonical,
                 id: index.entries[first_entry].id.clone(),
@@ -353,6 +361,7 @@ struct ImportBatch<'a> {
 
 fn collect(
     source: &Path,
+    requested_name: Option<&str>,
     parent: Option<String>,
     index: &mut VaultIndex,
     depth: usize,
@@ -364,12 +373,24 @@ fn collect(
     if is_alias(&metadata) {
         return Err(Message::ImportContainsLink);
     }
-    let name = source
+    let original_name = source
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or(Message::ImportNameInvalid)?
-        .to_owned();
-    check_restore_name(&name)?;
+        .ok_or(Message::ImportNameInvalid)?;
+    let name = match requested_name {
+        Some(value) if value != original_name => {
+            let clean = value.trim();
+            if clean.is_empty() {
+                return Err(Message::NewNameRequired);
+            }
+            validate_entry_name(clean)?;
+            clean.to_owned()
+        }
+        _ => {
+            check_restore_name(original_name)?;
+            original_name.to_owned()
+        }
+    };
     if !batch.names.insert((parent.clone(), name.clone())) {
         return Err(Message::ImportNameConflict { name });
     }
@@ -395,7 +416,7 @@ fn collect(
         }
         children.sort();
         for child in children {
-            collect(&child, Some(id.clone()), index, depth + 1, batch)?;
+            collect(&child, None, Some(id.clone()), index, depth + 1, batch)?;
         }
     } else if metadata.is_file() {
         let storage = Uuid::new_v4().to_string();
@@ -497,6 +518,19 @@ pub(super) fn check_restore_name(name: &str) -> Result<(), Message> {
     if name.contains(':') || name.ends_with(['.', ' ']) {
         return Err(Message::WindowsNameInvalid);
     }
+    Ok(())
+}
+
+pub(super) fn validate_entry_name(name: &str) -> Result<(), Message> {
+    check_restore_name(name).map_err(|_| Message::InvalidName)?;
+    if name.ends_with('.')
+        || name.chars().any(|ch| {
+            ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+    {
+        return Err(Message::InvalidName);
+    }
+
     Ok(())
 }
 
@@ -693,11 +727,83 @@ mod tests {
         (base, vault)
     }
 
-    fn paths(items: &[&Path]) -> Vec<String> {
-        items
-            .iter()
-            .map(|path| path.to_str().unwrap().to_owned())
-            .collect()
+    fn source(path: &Path, name: Option<&str>) -> ImportSource {
+        ImportSource {
+            path: path.to_str().unwrap().to_owned(),
+            name: name.map(str::to_owned),
+        }
+    }
+
+    fn paths(items: &[&Path]) -> Vec<ImportSource> {
+        items.iter().map(|path| source(path, None)).collect()
+    }
+
+    #[test]
+    fn custom_import_names_preserve_source_paths_children_and_restore_contents() {
+        let (base, vault) = fixture();
+        let file = base.path().join("original.txt");
+        let folder = base.path().join("original-folder");
+        fs::create_dir(&folder).unwrap();
+        fs::write(&file, b"fixture").unwrap();
+        fs::write(folder.join("child.txt"), b"child").unwrap();
+        let sources = [source(&file, Some(" renamed.txt ")), source(&folder, Some("renamed-folder"))];
+        let (index, originals) = import_transaction(
+            &vault, &sources, None, &KEY, VaultIndex::default(),
+            |index| save_index(&vault, index, &KEY),
+        ).unwrap();
+        assert_eq!(index.entries.len(), 3);
+        assert_eq!(index.entries[0].name, "renamed.txt");
+        assert_eq!(index.entries[1].name, "renamed-folder");
+        assert_eq!(index.entries[2].name, "child.txt");
+        assert_eq!(index.entries[2].parent.as_deref(), Some(index.entries[1].id.as_str()));
+        assert_eq!(fs::read(&file).unwrap(), b"fixture");
+        assert_eq!(fs::read(folder.join("child.txt")).unwrap(), b"child");
+        let persisted = load_index(&vault, &KEY).unwrap();
+        assert_eq!(persisted.entries[0].name, "renamed.txt");
+        let out = tempfile::tempdir().unwrap();
+        for entry in &index.entries[..2] {
+            restore(&vault, &index, entry, &out.path().join(&entry.name), &KEY).unwrap();
+        }
+        assert_eq!(fs::read(out.path().join("renamed.txt")).unwrap(), b"fixture");
+        assert_eq!(fs::read(out.path().join("renamed-folder/child.txt")).unwrap(), b"child");
+        // Simulate the Trash callback without touching any real user files.
+        let mut calls = Vec::new();
+        let (moved, skipped) = move_verified_originals(&vault, &index, &originals, &KEY, |path| {
+            calls.push(path.to_owned());
+            Ok(())
+        });
+        assert_eq!(moved, 2);
+        assert!(skipped.is_empty());
+        assert_eq!(calls, [file.canonicalize().unwrap(), folder.canonicalize().unwrap()]);
+    }
+
+    #[test]
+    fn invalid_or_conflicting_custom_names_roll_back_the_entire_batch() {
+        let (base, vault) = fixture();
+        let first = base.path().join("a.txt");
+        let second = base.path().join("b.txt");
+        fs::write(&first, b"A").unwrap();
+        fs::write(&second, b"B").unwrap();
+        let index = import_verified(&vault, &[source(&first, Some("existing.txt"))], None, &KEY).unwrap();
+        let before = fs::read(vault.join("index.dat")).unwrap();
+        let blobs = fs::read_dir(vault.join("data")).unwrap().count();
+        for bad in ["", "   ", ".", "..", "../escape", "bad/name", "bad\\name", "bad.", "existing.txt", "duplicate.txt"] {
+            // The first source is staged before the second is rejected; no original may move.
+            let sources = [source(&first, Some("duplicate.txt")), source(&second, Some(bad))];
+            assert!(import_copies(&vault, &sources, None, &KEY, true, &mut Progress::new(None)).is_err(), "{bad:?}");
+            assert_eq!(fs::read(vault.join("index.dat")).unwrap(), before);
+            assert_eq!(fs::read_dir(vault.join("data")).unwrap().count(), blobs);
+            assert_eq!(fs::read(&first).unwrap(), b"A");
+            assert_eq!(fs::read(&second).unwrap(), b"B");
+        }
+        let result = import_transaction(
+            &vault, &[source(&second, Some("other.txt"))], None, &KEY, index,
+            |_| Err(Message::system("simulated commit failure")),
+        );
+        assert!(result.is_err());
+        assert_eq!(fs::read(vault.join("index.dat")).unwrap(), before);
+        assert_eq!(fs::read_dir(vault.join("data")).unwrap().count(), blobs);
+        assert_eq!(fs::read(&second).unwrap(), b"B");
     }
 
     #[test]

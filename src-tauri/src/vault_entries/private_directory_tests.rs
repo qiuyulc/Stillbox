@@ -337,7 +337,7 @@ fn importing_into_private_root_is_persisted_without_a_visible_root_entry() {
     let parent = app.resolve_directory(None).unwrap();
     let imported = file_operations::import_copies(
         &app.repository,
-        &[source.display().to_string()],
+        &[file_operations::ImportSource { path: source.display().to_string(), name: None }],
         parent,
         key,
         false,
@@ -388,7 +388,7 @@ fn locking_while_import_runs_revokes_access_and_rejects_late_results() {
     assert!(app.ensure_idle().is_err());
 
     let result = file_operations::import_copies(
-        &job.repository, &[file.display().to_string()], None, &job.key, false, &mut job.progress,
+        &job.repository, &[file_operations::ImportSource { path: file.display().to_string(), name: None }], None, &job.key, false, &mut job.progress,
     );
     let mut notice = None;
     assert!(job.finish(&mut app, result, Message::BackgroundImportCompleted, |message| notice = Some(message.clone())).is_err());

@@ -4,6 +4,7 @@ import { reflowTop, vaultWindow } from '../src/lib/vault-window.ts'
 import { indexVaultEntries, vaultFolderLineage } from '../src/lib/vault-search.ts'
 import { itemAction, selectVisible } from '../src/lib/vault-selection.ts'
 import { sortVaultEntries } from '../src/lib/vault-sort.ts'
+import { importDisplayName, importSources } from '../src/lib/import-names.ts'
 
 const entries = [
   { id: 'a', name: 'File10.txt', size: 3, created_at: '2026-01-02', parent: null },
@@ -110,4 +111,16 @@ test('grid clicks only select, and explicit activation opens the item without ch
     }
     assert.equal(itemAction(false, folder, 'doubleClick'), folder ? 'navigate' : 'none')
   }
+})
+
+test('import naming keeps original paths and sends only edited names', () => {
+  const paths = ['/tmp/one/a.txt', '/tmp/two/a.txt', '/tmp/odd\\name.txt', '/tmp/Folder/']
+  assert.deepEqual(paths.map(importDisplayName), ['a.txt', 'a.txt', 'odd\\name.txt', 'Folder'])
+  assert.equal(importDisplayName('C:\\Temp\\file.txt'), 'file.txt')
+  assert.deepEqual(importSources(paths, ['new.txt', 'a.txt', 'odd\\name.txt', 'New Folder']), [
+    { path: paths[0], name: 'new.txt' },
+    { path: paths[1], name: null },
+    { path: paths[2], name: null },
+    { path: paths[3], name: 'New Folder' },
+  ])
 })

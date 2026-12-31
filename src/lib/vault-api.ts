@@ -29,6 +29,7 @@ export type Preview =
   | { kind: 'text' | 'image' | 'video' | 'pdf' | 'folder'; content: string; name: string }
   | { kind: 'message'; message: BackendMessage; name: string }
 export type PdfPageResult = { kind: 'page'; pages: number; image: string } | { kind: 'passwordRequired' | 'wrongPassword' }
+export type ImportSource = { path: string; name: string | null }
 export type TransferUpdate = {
   cancelId: string | null
   phase: 'preparingImport' | 'encrypting' | 'verifyingImport' | 'finishingImport' | 'trashingOriginals' |
@@ -68,8 +69,8 @@ export const vaultApi = {
   pickFiles: () => invoke<string[]>('pick_files', { locale: fileDialogLocale }),
   pickFolder: () => invoke<string | null>('pick_folder', { locale: fileDialogLocale }),
   cancelTransfer: (id: string) => invoke<boolean>('cancel_transfer', { id }),
-  import: (paths: string[], parent: FolderId, moveOriginals: boolean, expectedRepository: string, expectedPrivateView: boolean, progress: ProgressHandler) =>
-    invoke<VaultState>('import_paths', { paths, parent, moveOriginals, expectedRepository, expectedPrivateView, onProgress: new Channel(progress) }),
+  import: (sources: ImportSource[], parent: FolderId, moveOriginals: boolean, expectedRepository: string, expectedPrivateView: boolean, progress: ProgressHandler) =>
+    invoke<VaultState>('import_paths', { sources, parent, moveOriginals, expectedRepository, expectedPrivateView, onProgress: new Channel(progress) }),
   export: (id: string, target: string, expectedRepository: string, expectedPrivateView: boolean, progress: ProgressHandler) =>
     invoke<VaultState>('export_entry', { id, target, expectedRepository, expectedPrivateView, onProgress: new Channel(progress) }),
   pickBackupDirectory: (source: boolean) => invoke<string | null>('pick_backup_directory', { source, locale: fileDialogLocale }),

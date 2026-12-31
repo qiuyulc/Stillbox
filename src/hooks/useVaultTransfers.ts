@@ -2,6 +2,7 @@ import type { UiMessage } from '../lib/i18n/messages'
 import { useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useI18n } from '../lib/i18n'
+import { importSources } from '../lib/import-names'
 import { errorMessage, vaultApi } from '../lib/vault-api'
 import type { Entry, FolderId, TransferUpdate, VaultState } from '../lib/vault-api'
 
@@ -76,14 +77,14 @@ export function useVaultTransfers({
     }
   }
 
-  async function importPlan(moveOriginals: boolean): Promise<ImportReceipt> {
+  async function importPlan(moveOriginals: boolean, names: string[]): Promise<ImportReceipt> {
     if (!plan || pending.current) throw t("已有操作正在进行，请稍后重试。")
     pending.current = true
     setBusy(true)
     setError(null)
     const report = startProgress()
     try {
-      const next = await vaultApi.import(plan.paths, plan.parent, moveOriginals, plan.repository, plan.privateView, report)
+      const next = await vaultApi.import(importSources(plan.paths, names), plan.parent, moveOriginals, plan.repository, plan.privateView, report)
       if (alive.current) onState(next)
       return { status: next.status, warning: next.error }
     } finally {

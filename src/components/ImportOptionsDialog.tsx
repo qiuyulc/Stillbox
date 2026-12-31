@@ -1,6 +1,7 @@
 import type { UiMessage } from '../lib/i18n/messages'
 import { errorMessage } from '../lib/vault-api'
 import { useI18n } from '../lib/i18n'
+import { importDisplayName } from '../lib/import-names'
 import { Copy, FolderLock, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -11,17 +12,19 @@ import { CancelTransfer, TransferProgress } from './TransferProgress'
 import type { ImportReceipt } from '../hooks/useVaultTransfers'
 import type { TransferUpdate } from '../lib/vault-api'
 
-export function ImportOptionsDialog({ count, target, progress, onClose, onConfirm }: {
-  count: number
+export function ImportOptionsDialog({ paths, target, progress, onClose, onConfirm }: {
+  paths: string[]
   target: string
   progress: TransferUpdate | null
   onClose: () => void
-  onConfirm: (moveOriginals: boolean) => Promise<ImportReceipt>
+  onConfirm: (moveOriginals: boolean, names: string[]) => Promise<ImportReceipt>
 }) {
   const { t, message } = useI18n()
   const done = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
   const originalsLabel = useId()
+  const namesLabel = useId()
+  const [names, setNames] = useState(() => paths.map(importDisplayName))
   const [move, setMove] = useState(false)
   const [busy, setBusy] = useState(false)
   const [receipt, setReceipt] = useState<ImportReceipt | null>(null)
@@ -30,11 +33,17 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending.current || receipt) return
+    const empty = names.findIndex((name, index) => name !== importDisplayName(paths[index]) && !name.trim())
+    if (empty !== -1) {
+      setError(t("请输入新名称"))
+      document.getElementById(namesLabel + '-' + empty)?.focus()
+      return
+    }
     pending.current = true
     setBusy(true)
     setError(null)
     try {
-      const result = await onConfirm(move)
+      const result = await onConfirm(move, names)
       if (result.status?.code === 'transfer_cancelled') onClose()
       else setReceipt(result)
     } catch (cause) {
@@ -49,7 +58,7 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
     if (receipt) done.current?.focus()
   }, [receipt])
 
-  return <CompactDialog className="import-options-dialog" title={receipt ? t("锁入完成") : t("锁入 {0} 项", count)}
+  return <CompactDialog className="import-options-dialog" title={receipt ? t("锁入完成") : t("锁入 {0} 项", paths.length)}
     busy={busy} close={() => { if (!pending.current) onClose() }}>
     {receipt ? <>
       <div className="import-receipt">
@@ -63,6 +72,25 @@ export function ImportOptionsDialog({ count, target, progress, onClose, onConfir
     </> : <form onSubmit={submit}>
       <div>
         <DialogItem icon={FolderLock} label={t("目标位置：{0}", target)} />
+        <section className="import-name-fields" aria-labelledby={namesLabel}>
+          <p id={namesLabel} className="import-options-title">{t("保险箱内名称")}</p>
+          <div className="import-name-list">
+            {paths.map((path, index) => {
+              const original = importDisplayName(path)
+              const id = namesLabel + '-' + index
+              return <div key={path} className="import-name-row">
+                {paths.length > 1 && <label className="compact-dialog-label" htmlFor={id} title={path}>{original}</label>}
+                <Input id={id} value={names[index]} disabled={busy} aria-label={t("保险箱内名称：{0}", original)}
+                  onChange={event => {
+                    const name = event.currentTarget.value
+                    setError(null)
+                    setNames(previous => previous.map((value, i) => i === index ? name : value))
+                  }} />
+              </div>
+            })}
+          </div>
+          <p className="compact-dialog-note import-name-note">{t("只修改保险箱内名称，不会重命名原件。")}</p>
+        </section>
         <p id={originalsLabel} className="import-options-title">{t("如何处理原件？")}</p>
         <fieldset className="import-options" aria-labelledby={originalsLabel} disabled={busy}>
           <label>

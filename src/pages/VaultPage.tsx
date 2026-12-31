@@ -118,7 +118,7 @@ export function VaultPage({ state, onState, onChoose, onLock, onSetPrivate, sess
     {deletePlan && <DeleteDialog entries={deletePlan.entries} count={deletePlan.ids.length}
       close={() => setDeletePlan(null)} remove={() => files.removeMany(deletePlan.entries, deletePlan.ids, deletePlan.source)} />}
     {files.transfer && <TransferDialog update={files.progress} backup={files.transfer === 'backup'} />}
-    {files.plan && <ImportOptionsDialog count={files.plan.paths.length} target={files.plan.target} progress={files.progress}
+    {files.plan && <ImportOptionsDialog paths={files.plan.paths} target={files.plan.target} progress={files.progress}
       onClose={files.closePlan} onConfirm={files.importPlan} />}
   </div>
 }

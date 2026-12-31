@@ -181,6 +181,11 @@ body{overflow:hidden;}
 .files-empty-action{padding:5px 10px;border-color:var(--blue-border);background:var(--blue-wash);color:var(--blue-ink);font-size:12px}
 .files-empty-action:hover{border-color:var(--blue-border-strong);background:var(--blue-hover)}
 
+.import-name-list{display:grid;gap:8px;max-height:216px;overflow:auto;padding-inline-end:2px}
+.import-name-row{min-width:0}
+.import-name-row .compact-dialog-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.import-name-row .vault-form-control{width:100%;min-width:0}
+.import-name-note{margin-top:6px;font-size:11px}
 .import-options-title{margin:14px 0 7px;color:var(--ink);font-weight:var(--weight-emphasis)}
 .import-options{min-inline-size:0;margin:0;padding:0;border:0}
 .import-options label+label{margin-top:8px}

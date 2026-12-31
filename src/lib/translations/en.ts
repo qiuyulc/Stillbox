@@ -8,7 +8,7 @@ const entries = `
 按顺序妥善保存创建时显示的 12 个恢复助记词。它们可以重设密码，但不能找回已删除或丢失的仓库。|Keep the 12 recovery words shown at setup in their original order. They can reset your password, but cannot recover a deleted or lost vault.
 建议先用非敏感的小文件体验锁入、预览、锁定和再次解锁，熟悉流程后再存放重要文件。|Try importing, previewing, locking and unlocking with a small non-sensitive file before storing important files.
 锁入文件与原件|Import and originals
-点击「锁入文件」或「锁入文件夹」，也可以将文件拖入列表。导入前确认目标目录。|Click Import Files or Import Folder, or drag files onto the list. Confirm the destination before importing.
+点击「锁入文件」或「锁入文件夹」，也可以将文件拖入列表。确认目标目录；默认使用原名，也可以修改保险箱内名称。|Click Import Files or Import Folder, or drag files onto the list. Confirm the destination; keep the original name or edit the name stored in the vault.
 默认保留原件，只创建加密副本。若选择锁入成功后移到废纸篓，应用会先验证并保存加密副本，再尝试移动原件，请检查完成提示。|Keep originals is the default and creates encrypted copies only. If you choose to move originals to the Trash after import, Stillbox verifies and saves the encrypted copies first. Check the completion notice.
 原件、废纸篓中的文件以及已导出的明文不受保险箱保护。大文件需要额外存储空间和等待时间。|Originals, files in the Trash and plaintext exports are not protected by the vault. Large files require additional disk space and time.
 浏览与整理|Browse and organize
@@ -72,6 +72,9 @@ const entries = `
 目标位置：{0}|Destination: {0}
 锁入完成|Import complete
 废纸篓里的原件不受保险箱保护。|Originals in Trash are not protected by the vault.
+保险箱内名称|Name in vault
+保险箱内名称：{0}|Name in vault: {0}
+只修改保险箱内名称，不会重命名原件。|Only the vault name changes. The original is not renamed.
 如何处理原件？|What should happen to the originals?
 保留原件|Keep originals
 只在保险箱内创建加密副本。|Create encrypted copies in the vault only.
