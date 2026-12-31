@@ -2,12 +2,49 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { FileImage, FileVideo } from 'lucide-react'
 import { previewKind } from '../../lib/preview-formats'
+import { isMac } from '../../lib/vault-shortcuts'
 import { vaultApi } from '../../lib/vault-api'
 import type { Entry } from '../../lib/vault-api'
 
 const IMAGE_LIMIT = 3 * 1024 * 1024
 const LOAD_WINDOW_MS = 4000
 const selectionDelay = 200
+
+// Limit concurrent reads. No decoded thumbnail or file id is cached across views.
+const waiting = new Set<() => Promise<void>>()
+let inFlight = 0
+function nextPhoto() {
+  const task = waiting.values().next().value
+  if (!task || inFlight >= 2) return
+  waiting.delete(task)
+  inFlight++
+  void task().finally(() => { inFlight--; nextPhoto() })
+}
+
+function PhotoThumbnail({ id }: { id: string }) {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    async function load() {
+      try {
+        const value = await vaultApi.photoThumbnail(id)
+        if (active) setSrc(value)
+      } catch {
+        // A missing or unreadable photo keeps its file icon and manual preview.
+      }
+    }
+    const delay = window.setTimeout(() => { waiting.add(load); nextPhoto() }, 80)
+    return () => {
+      active = false
+      window.clearTimeout(delay)
+      waiting.delete(load)
+    }
+  }, [id])
+
+  return <div className="entry-thumbnail" aria-hidden="true">
+    {src ? <img src={src} alt="" draggable={false} onError={() => setSrc(null)} /> : <FileImage size={26} />}
+  </div>
+}
 
 function mediaReady(media: HTMLImageElement | HTMLVideoElement, src: string, signal: AbortSignal) {
   const event = media instanceof HTMLVideoElement ? 'loadeddata' : 'load'
@@ -49,7 +86,7 @@ export function EntryThumbnail({ entry, fallback }: { entry: Entry; fallback: Re
   const [src, setSrc] = useState('')
 
   useEffect(() => {
-    if (!video && (!image || size > IMAGE_LIMIT)) return
+    if (!video && (!image || isMac || size > IMAGE_LIMIT)) return
     const controller = new AbortController()
     const { signal } = controller
     let release = () => {}
@@ -97,6 +134,7 @@ export function EntryThumbnail({ entry, fallback }: { entry: Entry; fallback: Re
     }
   }, [id, image, size, video])
 
+  if (image && isMac) return <PhotoThumbnail key={id} id={id} />
   if (!video && !image) return fallback
   const Icon = video ? FileVideo : FileImage
   return <div className="entry-thumbnail" aria-hidden="true">

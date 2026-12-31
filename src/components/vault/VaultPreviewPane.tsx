@@ -39,10 +39,11 @@ function ImagePreview({ src, name }: { src: string; name: string }) {
     : <img src={src} alt={name} onError={() => setFailed(true)} />
 }
 
-export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview, openFolder, restore, remove, privateView, busy, changePrivacy }: {
+export function VaultPreviewPane({ entry, preview, close, infoError, openInfo, openPreview, openFolder, restore, remove, privateView, busy, changePrivacy }: {
   entry: Entry
   preview: PreviewState
   close: () => void
+  infoError?: string
   openInfo: () => void
   openPreview: () => void
   openFolder: () => void
@@ -60,7 +61,9 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
     : capability === 'tooLarge' ? t("文件超过内存预览的大小上限，可以恢复到明文位置后打开。") : ''
   return <section className="card viewer vault-work-pane" aria-label={isInfo ? t("文件信息") : t("内存预览")}
     onKeyDown={event => {
-      if (event.key === 'Escape' && !document.fullscreenElement &&
+      // Modal previews use the native dialog cancel event. Closing on keydown
+      // would also send this Escape to the grid and clear its selection.
+      if (event.key === 'Escape' && !event.currentTarget.closest('dialog') && !document.fullscreenElement &&
         !(event.target instanceof Element && event.target.closest('.vault-video-expanded'))) close()
     }}>
     <div className="viewerHead">
@@ -84,6 +87,7 @@ export function VaultPreviewPane({ entry, preview, close, openInfo, openPreview,
           <dt>{t("状态")}</dt><dd>{t("已加密，安全存储")}</dd>
         </dl>
         {unavailableReason && <p className="entry-preview-hint">{unavailableReason}</p>}
+        {infoError && <p className="compact-dialog-error" role="alert">{infoError}</p>}
         <div className="entry-actions">
           {entry.is_dir ? <Button variant="vault" onClick={openFolder}>{t("打开文件夹")}</Button>
             : <>

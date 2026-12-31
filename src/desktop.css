@@ -358,3 +358,87 @@ button:focus{outline:none}
 @media (forced-colors:active){
   [data-keyboard-navigation] button:focus-visible{outline:2px solid Highlight;outline-offset:-3px}
 }
+
+/* File view switch and virtualized photo rows. Vertical spacing is inside each row. */
+.vault-view-switch {
+  display:flex; flex:none; margin-inline-end:10px; padding:2px;
+  background:var(--sunken); border:1px solid var(--desktop-divider); border-radius:6px;
+}
+.vault-view-switch button {
+  display:grid; place-items:center; width:28px; height:20px; padding:0;
+  border:0; border-radius:4px; color:var(--muted); background:transparent;
+}
+.vault-view-switch button:hover { color:var(--ink); background:var(--hover) }
+.vault-view-switch button[aria-pressed=true] { color:var(--blue-ink); background:var(--blue-selected) }
+.desktop-file-columns.photo-sort {
+  display:flex; gap:10px; min-height:0; padding:0 12px; margin-right:12px;
+  border:0; border-right:1px solid var(--desktop-divider); background:none;
+}
+.photo-sort .file-sort-column { font-size:11px }
+.photo-sort .file-sort-column:not([aria-pressed=true]) .file-sort-indicator { display:none }
+.photo-sort .file-sort-column[aria-pressed=true] { color:var(--blue) }
+.vault-list-pathbar:has(.photo-sort) { min-height:42px }
+.desktop-file-columns.photo-sort .file-sort-column { margin-inline-start:0 }
+@container (max-width:440px) {
+  .vault-list-pathbar .vault-reset-sort { margin-inline-end:4px }
+  .vault-reset-sort span { display:none }
+  .vault-list-pathbar .vault-search-results { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+}
+.desktop-main .list.photo-grid {
+  display:grid; align-content:start; align-items:start; padding:8px;
+}
+.photo-grid > [aria-hidden=true] { grid-column:1/-1 }
+.desktop-main .list.photo-grid .row {
+  min-width:0; grid-template-columns:minmax(0,1fr); grid-template-rows:108px 1fr;
+  gap:6px; padding:8px 6px; border:0; border-radius:9px;
+}
+.desktop-main .list.photo-grid .row:hover { background:var(--row-hover) }
+.desktop-main .list.photo-grid .row.sel { background:var(--blue-selected) }
+.desktop-main .list.photo-grid .row.sel b { color:var(--blue-ink); font-weight:var(--weight-emphasis) }
+.photo-tile {
+  display:grid; place-items:center; grid-template:minmax(0,1fr)/minmax(0,1fr);
+  width:100%; height:100%; pointer-events:none;
+}
+.grid-file-icon { filter:drop-shadow(0 1px 2px var(--modal-shadow)) }
+.photo-tile .entry-thumbnail {
+  width:100%; height:100%; border:0; border-radius:7px;
+  background:var(--desktop-stripe); grid-template:minmax(0,1fr)/minmax(0,1fr);
+}
+.photo-tile img { object-fit:cover }
+.photo-grid .desktop-file-name { gap:5px; text-align:center }
+.photo-grid .vault-result-location { align-self:center }
+
+.compact-dialog.grid-preview-dialog {
+  width:min(960px,90vw); height:min(780px,86vh); padding:0; overflow:hidden;
+}
+.grid-preview-dialog > h2 { display:none }
+.grid-preview-dialog .viewerHead { min-height:42px }
+.grid-preview-dialog .viewer-title small { font-size:12px; color:var(--soft) }
+.grid-preview-dialog .viewerBody > img { width:100%; height:100%; object-fit:contain }
+.grid-preview-dialog .preview-message { align-content:center; min-height:100% }
+.grid-preview-dialog .vault-video:not(.vault-video-expanded):not(:fullscreen) video { max-height:min(580px,55vh) }
+.compact-dialog.grid-info-dialog { width:min(480px,90vw); height:fit-content }
+.grid-info-dialog .viewer { height:auto; max-height:calc(100vh - 58px) }
+.grid-info-dialog .viewer-title small { display:none }
+.grid-info-dialog .entry-info { padding:6px 8px 8px }
+.grid-info-dialog .entry-info dd { overflow-wrap:anywhere }
+
+[data-motion=on] :is(.photo-grid .row, .vault-view-switch button) { transition:background-color 100ms ease-out }
+[data-motion=on] .grid-preview-dialog[open] {
+  transition:opacity 160ms ease-out, transform 190ms cubic-bezier(.2,.8,.25,1);
+}
+[data-motion=on] .grid-preview-dialog[open]::backdrop { transition:opacity 160ms ease-out }
+@starting-style {
+  [data-motion=on] .grid-preview-dialog[open] { opacity:0; transform:translateY(6px) scale(.98) }
+  [data-motion=on] .grid-preview-dialog[open]::backdrop { opacity:0 }
+}
+[data-motion=on] .grid-preview-dialog[open][inert] {
+  opacity:0; transform:translateY(3px) scale(.99);
+  transition:opacity 120ms ease-in, transform 120ms ease-in;
+}
+[data-motion=on] .grid-preview-dialog[open][inert]::backdrop { opacity:0; transition:opacity 120ms ease-in }
+[data-motion=on] .photo-tile img,
+[data-motion=on] .grid-preview-dialog :is(.viewerBody > img, .vault-pdf-page img, .viewerBody > pre, .entry-info) {
+  animation:preview-reveal 140ms ease-out;
+}
+@keyframes preview-reveal { from { opacity:0 } }

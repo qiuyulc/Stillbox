@@ -103,3 +103,14 @@
   --desktop-stripe:#f7f8fa;
   --desktop-active:#e5eaf1;
 }
+
+/* File artwork is consistent across light and dark workspaces. */
+:root {
+  --folder-light:#9dd7ff;
+  --folder-base:#579be1;
+  --folder-back:#4c88c3;
+  --file-paper:#f3f6fb;
+  --file-fold:#b7c6d9;
+  --file-type:#536c8c;
+  --file-pdf:#c34046;
+}

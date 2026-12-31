@@ -7,6 +7,7 @@ import { useI18n } from '../../lib/i18n'
 import type { Entry, FolderId, VaultState } from '../../lib/vault-api'
 import type { SearchScope } from '../../lib/vault-search'
 import type { ShortcutBindings } from '../../lib/vault-shortcuts'
+import { CompactDialog } from '../ui/compact-dialog'
 import { VaultFileList } from './VaultFileList'
 import { VaultPreviewPane } from './VaultPreviewPane'
 import { VaultToolbar } from './VaultToolbar'
@@ -27,8 +28,10 @@ export function VaultWorkspaceView({
   state, files, searchInput, bindings, blocked, openNewFolder, onMove, askDelete, changePrivacy,
 }: WorkspaceViewProps) {
   const { t, message } = useI18n()
+  const [grid, setGrid] = useState(false)
   const [batchMode, setBatchMode] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
+  const previewDialog = useRef<HTMLDialogElement>(null)
   const restoreScroll = useRef<number | null>(null)
   const [returnSearch, setReturnSearch] = useState<{ parent: FolderId; query: string; scope: SearchScope; scroll: number } | null>(null)
 
@@ -63,6 +66,7 @@ export function VaultWorkspaceView({
   const entry = files.current
   const preview = !batchMode && entry && files.preview?.id === entry.id ? files.preview : null
   const error = files.error || state.error
+  const infoDialog = grid && preview?.kind === 'info'
 
   function finishBatch() {
     files.clearSelection()
@@ -81,9 +85,27 @@ export function VaultWorkspaceView({
   }
 
   function closePreview() {
+    const dialog = previewDialog.current
+    if (dialog) {
+      if (dialog.inert) return
+      dialog.inert = true
+      // Only wait for the dialog itself, never a spinner or video inside it.
+      const fade = dialog.getAnimations().find(animation =>
+        animation instanceof CSSTransition && animation.transitionProperty === 'opacity')
+      files.closePreview(fade?.finished)
+      return
+    }
     files.closePreview()
-    document.querySelector<HTMLElement>('.row.sel .row-action')?.focus({ preventScroll: true })
+    listRef.current?.querySelector<HTMLElement>('.row.sel .row-action')?.focus({ preventScroll: true })
   }
+
+  const viewer = preview && entry && (
+    <VaultPreviewPane entry={entry} preview={preview} close={closePreview}
+      infoError={infoDialog && error ? message(error) : undefined}
+      openInfo={() => files.showInfo(entry)} openPreview={() => files.openPreview(entry)}
+      openFolder={() => files.navigateFolder(entry.id)} restore={() => files.exportEntry(entry)} remove={() => askDelete([entry])}
+      privateView={state.private_view} busy={files.busy} changePrivacy={() => changePrivacy(entry)} />
+  )
 
   return <main className="main desktop-main">
       <VaultToolbar privateView={state.private_view} busy={files.busy}
@@ -96,10 +118,14 @@ export function VaultWorkspaceView({
         importFiles={() => files.pickImport('files')} importFolder={() => files.pickImport('folder')}
         batchMode={batchMode} toggleBatch={toggleBatch} batchDisabled={blocked || files.searchingAll || (!batchMode && !files.visibleEntries.length)}
         newFolder={openNewFolder} />
-      {error && <div className="error" role="alert">{message(error)}</div>}
+      {error && !infoDialog && <div className="error" role="alert">{message(error)}</div>}
       <Group orientation="horizontal" className="grid desktop-workspace">
-        <Panel id="files" defaultSize={preview ? '54%' : '100%'} minSize="300px">
-          <VaultFileList entries={files.visibleEntries} selectedEntries={files.selectedEntries} breadcrumbs={files.breadcrumbs}
+        <Panel id="files" defaultSize={!grid && preview ? '54%' : '100%'} minSize="300px">
+          <VaultFileList grid={grid} setGrid={value => {
+              if (value !== grid) files.closePreview()
+              setGrid(value)
+            }}
+            entries={files.visibleEntries} selectedEntries={files.selectedEntries} breadcrumbs={files.breadcrumbs}
             sort={files.sort} sortBy={files.sortBy} resetSort={files.resetSort} search={files.search} setSearch={files.setSearch}
             select={files.select} selectRow={files.selectRow} selectAll={files.selectAll}
             clearSelection={files.clearSelection} batchMode={batchMode && !files.searchingAll} finishBatch={finishBatch}
@@ -110,14 +136,16 @@ export function VaultWorkspaceView({
             openPreview={files.openPreview} openMenu={files.setMenu} importFiles={() => files.pickImport('files')}
             dropFiles={files.dropImport} allowDrop={!blocked && !files.searchingAll} busy={files.busy} />
         </Panel>
-        {preview && <Separator className="resize-handle" />}
-        {preview && entry && <Panel id="preview" defaultSize="46%" minSize="300px">
-          <VaultPreviewPane entry={entry} preview={preview} close={closePreview}
-            openInfo={() => files.showInfo(entry)} openPreview={() => files.openPreview(entry)}
-            openFolder={() => files.navigateFolder(entry.id)} restore={() => files.exportEntry(entry)} remove={() => askDelete([entry])}
-            privateView={state.private_view} busy={files.busy} changePrivacy={() => changePrivacy(entry)} />
+        {!grid && viewer && <Separator className="resize-handle" />}
+        {!grid && viewer && <Panel id="preview" defaultSize="46%" minSize="300px">
+          {viewer}
         </Panel>}
       </Group>
+      {grid && viewer && entry && preview && <CompactDialog dialogRef={previewDialog}
+        className={infoDialog ? 'grid-preview-dialog grid-info-dialog' : 'grid-preview-dialog'}
+        title={infoDialog ? t("文件信息") : entry.name} close={closePreview}>
+        {viewer}
+      </CompactDialog>}
       <footer className="desktop-status">
         {files.feedback.success ? <CircleCheck size={13} aria-hidden="true" /> : <LockKeyhole size={12} aria-hidden="true" />}
         <span role="status" data-fading={files.feedback.fading} className={files.feedback.success ? 'operation-success' : undefined}>

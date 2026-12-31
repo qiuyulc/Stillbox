@@ -83,6 +83,7 @@ fn main() {
             vault_entries::rename_entry,
             vault_entries::set_entry_private,
             vault_entries::preview,
+            preview_formats::photo_thumbnail,
             pdf_preview::preview_pdf_page,
             vault_entries::export_entry,
             vault_entries::delete_entry,

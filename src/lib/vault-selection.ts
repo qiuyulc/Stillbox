@@ -24,3 +24,13 @@ export function acceptsSelectionShortcut(target: EventTarget | null) {
     'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"]',
   ))
 }
+
+// Modified clicks and batch toggles are handled before normal activation.
+export function itemAction(grid: boolean, folder: boolean, gesture: 'click' | 'doubleClick' | 'Enter' | ' ') {
+  if (grid) {
+    if (gesture === 'click' || gesture === ' ') return 'select'
+    return folder ? 'navigate' : 'preview'
+  }
+  if (gesture === 'doubleClick') return folder ? 'navigate' : 'none'
+  return 'info'
+}

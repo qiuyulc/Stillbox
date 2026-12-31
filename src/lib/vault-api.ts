@@ -91,6 +91,7 @@ export const vaultApi = {
   move: (id: string, targetParent: FolderId) => invoke<VaultState>('move_entry', { id, targetParent }),
   setEntryPrivate: (id: string, privateView: boolean, expectedRepository: string, expectedIds?: string[]) =>
     invoke<VaultState>('set_entry_private', { id, private: privateView, expectedRepository, expectedIds }),
+  photoThumbnail: (id: string) => invoke<string | null>('photo_thumbnail', { id }),
   preview: (id: string) => invoke<Preview>('preview', { id }),
   previewPdfPage: (id: string, page: number, pixels: number, password?: string) =>
     invoke<PdfPageResult>('preview_pdf_page', { id, page, pixels, password }),

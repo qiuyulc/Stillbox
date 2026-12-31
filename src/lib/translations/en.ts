@@ -4,6 +4,9 @@ const entries = `
 取消传输|Cancel transfer
 正在取消…|Cancelling…
 未能确认取消请求，请重试或等待传输结果。|Could not confirm cancellation. Try again or wait for the transfer result.
+文件视图|File view
+列表视图|List view
+照片网格|Photo grid
 批量处理|Batch actions
 全选当前列表|Select all visible items
 选择：{0}|Select: {0}

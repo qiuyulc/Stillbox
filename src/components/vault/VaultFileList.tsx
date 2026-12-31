@@ -1,15 +1,17 @@
 import { useI18n } from '../../lib/i18n'
 import { useEffect, useMemo, useRef } from 'react'
-import { ArrowLeft, Check, Minus, Trash2, X, ChevronDown, ChevronRight, ChevronUp, Eye, File, FileImage, FileVideo, Folder, FolderInput, FolderOpen, Info, RotateCcw, SearchX } from 'lucide-react'
+import { LayoutGrid, List, ArrowLeft, Check, Minus, Trash2, X, ChevronDown, ChevronRight, ChevronUp, Eye, File, FileImage, FileVideo, Folder, FolderInput, FolderOpen, Info, RotateCcw, SearchX } from 'lucide-react'
 import { useVaultWindow } from '../../hooks/useVaultWindow'
 import { useVaultDrop } from '../../hooks/useVaultDrop'
-import { canPreview } from '../../lib/preview-formats'
+import { GridFileIcon } from './GridFileIcon'
+import { EntryThumbnail } from './EntryThumbnail'
+import { canPreview, previewKind } from '../../lib/preview-formats'
 import { formatFileSize } from '../../lib/format-file-size'
 import { defaultVaultSort } from '../../lib/vault-sort'
 import type { VaultSort, VaultSortField } from '../../lib/vault-sort'
 import type { Entry, FolderId } from '../../lib/vault-api'
 import type { FileMenu } from '../../hooks/useVaultWorkspace'
-import { acceptsSelectionShortcut } from '../../lib/vault-selection'
+import { acceptsSelectionShortcut, itemAction } from '../../lib/vault-selection'
 import type { SelectionGesture } from '../../lib/vault-selection'
 import { modifierMatches } from '../../lib/vault-shortcuts'
 import type { MouseEvent, RefObject } from 'react'
@@ -33,11 +35,13 @@ function BatchCheckbox({ label, checked, mixed = false, disabled, onChange }: {
   </label>
 }
 
-export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sortBy, resetSort, search, setSearch,
+export function VaultFileList({ grid, setGrid, entries, selectedEntries, breadcrumbs, sort, sortBy, resetSort, search, setSearch,
   select, selectRow, selectAll, clearSelection, batchMode, finishBatch, resultLocations, searchingAll,
   moveSelection, deleteSelection, showInfo, navigate, openLocation, listRef, returnToSearch,
   openPreview, openMenu, importFiles, dropFiles, allowDrop, busy,
 }: {
+  grid: boolean
+  setGrid: (value: boolean) => void
   entries: Entry[]
   selectedEntries: Entry[]
   breadcrumbs: { id: FolderId; label: string }[]
@@ -80,15 +84,15 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   const multiple = !searchingAll && selectedIds.size > 1
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (searchingAll || !allowDrop || busy || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+      if (!allowDrop || busy || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
           !acceptsSelectionShortcut(event.target) || document.fullscreenElement ||
           document.querySelector('dialog[open], .vault-video-expanded')) return
-      if (event.key.toLowerCase() === 'a' && !event.shiftKey && modifierMatches(event) && entries.length) {
+      if (!searchingAll && event.key.toLowerCase() === 'a' && !event.shiftKey && modifierMatches(event) && entries.length) {
         event.preventDefault()
         if (!event.repeat) {
           selectAll()
         }
-      } else if (event.key === 'Escape' && (batchMode || multiple)) {
+      } else if (event.key === 'Escape' && (batchMode || multiple || (grid && selectedIds.size))) {
         event.preventDefault()
         if (batchMode) finishBatch()
         else clearSelection()
@@ -96,7 +100,7 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [searchingAll, allowDrop, busy, entries.length, batchMode, multiple, selectAll, clearSelection, finishBatch])
+  }, [grid, selectedIds.size, searchingAll, allowDrop, busy, entries.length, batchMode, multiple, selectAll, clearSelection, finishBatch])
 
   function clickRow(entry: Entry, event: MouseEvent<HTMLDivElement>) {
     if (busy) return
@@ -106,7 +110,16 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
       if (event.detail < 2) selectRow(entry, event.shiftKey ? (toggle ? 'extend' : 'range') : 'toggle')
       return
     }
-    if (event.detail < 2) showInfo(entry)
+    if (event.detail < 2) activate(entry, 'click')
+  }
+
+  function activate(entry: Entry, gesture: Parameters<typeof itemAction>[2]) {
+    switch (itemAction(grid, entry.is_dir, gesture)) {
+      case 'select': select(entry); break
+      case 'navigate': navigate(entry.id); break
+      case 'preview': openPreview(entry); break
+      case 'info': showInfo(entry); break
+    }
   }
 
   function iconFor(entry: Entry) {
@@ -131,10 +144,25 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
   }
 
   const hasSearch = Boolean(search.trim())
-  const rows = useVaultWindow(listRef, entries.length, hasSearch)
+  const selectedIndex = useMemo(() => selectedEntries.length === 1 ? entries.indexOf(selectedEntries[0]) : -1,
+    [entries, selectedEntries])
+  const rows = useVaultWindow(listRef, entries.length, hasSearch, grid, selectedIndex)
   const dateTimes = useMemo(() => new Intl.DateTimeFormat(locale, {
     year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
   }), [locale])
+
+  const sortControls = <div className={grid ? "desktop-file-columns photo-sort" : "desktop-file-columns"} role="group" aria-label={t("文件排序")}>
+      {batchMode ? <div className="vault-batch-name-heading">
+        <BatchCheckbox label={t("全选当前列表")} disabled={busy || !entries.length}
+          checked={entries.length > 0 && selectedIds.size === entries.length}
+          mixed={selectedIds.size > 0 && selectedIds.size < entries.length}
+          onChange={checked => { if (checked) selectAll(); else clearSelection() }} />
+        {sortColumn('name', t("名称"))}
+      </div> : sortColumn('name', t("名称"))}
+      {sortColumn('size', t("大小"))}
+      {sortColumn('date', t("添加日期"))}
+      {!grid && <span aria-hidden="true" />}
+    </div>
 
   return <section ref={dropArea} className="card files vault-work-pane vault-drop-area"
     onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
@@ -145,12 +173,19 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
       {searchingAll
         ? <div className="vault-search-results">{t("全目录搜索结果")}</div>
         : <Breadcrumb items={breadcrumbs} onNavigate={navigate} />}
-      {sortChanged && <Button variant="vault" className="vault-reset-sort" onClick={() => {
+      {sortChanged && <Button variant="vault" className="vault-reset-sort" aria-label={t("重置排序")} title={t("重置排序")} onClick={() => {
         dateHeading.current?.focus({ preventScroll: true })
         resetSort()
       }}>
         <RotateCcw size={12} aria-hidden="true" /><span>{t("重置排序")}</span>
       </Button>}
+      {grid && sortControls}
+      <div className="vault-view-switch" role="group" aria-label={t("文件视图")}>
+        <Button variant="vault" title={t("列表视图")} aria-label={t("列表视图")} aria-pressed={!grid}
+          onClick={() => setGrid(false)}><List size={15} aria-hidden="true" /></Button>
+        <Button variant="vault" title={t("照片网格")} aria-label={t("照片网格")} aria-pressed={grid}
+          onClick={() => setGrid(true)}><LayoutGrid size={14} aria-hidden="true" /></Button>
+      </div>
     </div>
     {(batchMode || multiple) && <div className="vault-batch-bar" role="group" aria-label={t("批量文件操作")}>
       <span aria-live="polite">{t("已选 {0} 项", selectedIds.size)}</span>
@@ -167,30 +202,22 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
           aria-label={t("取消选择")} title={t("取消选择")} onClick={clearSelection}><X size={14} aria-hidden="true" /></Button>}
       </div>
     </div>}
-    <div className="desktop-file-columns" role="group" aria-label={t("文件排序")}>
-      {batchMode ? <div className="vault-batch-name-heading">
-        <BatchCheckbox label={t("全选当前列表")} disabled={busy || !entries.length}
-          checked={entries.length > 0 && selectedIds.size === entries.length}
-          mixed={selectedIds.size > 0 && selectedIds.size < entries.length}
-          onChange={checked => { if (checked) selectAll(); else clearSelection() }} />
-        {sortColumn('name', t("名称"))}
-      </div> : sortColumn('name', t("名称"))}
-      {sortColumn('size', t("大小"))}
-      {sortColumn('date', t("添加日期"))}
-      <span aria-hidden="true" />
-    </div>
-    <div className="list" ref={listRef}>
+    {!grid && sortControls}
+    <div className={grid && entries.length ? "list photo-grid" : "list"} ref={listRef}
+      onClick={event => { if (grid && !busy && event.target === event.currentTarget) clearSelection() }}
+      style={grid ? { gridTemplateColumns: `repeat(${rows.columns}, minmax(0, 1fr))` } : undefined}>
       {rows.before > 0 && <div aria-hidden="true" style={{ height: rows.before }} />}
       {entries.length ? entries.slice(rows.start, rows.end).map((entry, index) => {
         const Icon = iconFor(entry)
         const previewable = canPreview(entry)
+        const photo = grid && previewKind(entry) === 'image'
         const ActionIcon = entry.is_dir ? ChevronRight : previewable ? Eye : Info
         const location = resultLocations?.get(entry.parent || null)
         const added = Date.parse(entry.created_at)
         const validDate = Number.isFinite(added)
         return (
-        <div className={'row' + ((rows.start + index) % 2 ? ' striped' : '') + (selectedIds.has(entry.id) ? ' sel' : '')}
-          style={{ height: rows.height }} key={entry.id} tabIndex={0}
+        <div className={'row' + (!grid && (rows.start + index) % 2 ? ' striped' : '') + (selectedIds.has(entry.id) ? ' sel' : '')}
+          style={{ height: rows.itemHeight, margin: rows.margin }} key={entry.id} tabIndex={0}
           aria-label={selectedIds.has(entry.id) ? t("已选中：{0}", entry.name) : entry.name}
           onClick={event => clickRow(entry, event)}
           onKeyDown={event => {
@@ -200,10 +227,11 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
             const toggle = modifierMatches(event)
             if (!searchingAll && (batchMode || event.shiftKey || toggle)) {
               selectRow(entry, event.shiftKey ? (toggle ? 'extend' : 'range') : 'toggle')
-            } else showInfo(entry)
+            } else activate(entry, event.key)
           }}
           onDoubleClick={event => {
-            if (!batchMode && !busy && entry.is_dir && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) navigate(entry.id)
+            if (batchMode || busy || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return
+            activate(entry, 'doubleClick')
           }}
           onContextMenu={event => {
             event.preventDefault()
@@ -211,13 +239,20 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
             if (busy) return
             const batch = batchMode || (multiple && selectedIds.has(entry.id))
             if (batchMode && !selectedIds.has(entry.id)) selectRow(entry, 'toggle')
-            else if (!batch) select(entry)
+            else if (!batch) {
+              if (grid) event.currentTarget.focus({ preventScroll: true })
+              select(entry)
+            }
             openMenu({ entry, x: event.clientX, y: event.clientY, batch })
           }}>
+          {grid && <div className="photo-tile" aria-hidden="true">
+            {photo ? <EntryThumbnail entry={entry} fallback={null} />
+              : <GridFileIcon entry={entry} />}
+          </div>}
           <div className="desktop-file-name">
             {batchMode && <BatchCheckbox label={t("选择：{0}", entry.name)}
               checked={selectedIds.has(entry.id)} disabled={busy} onChange={() => selectRow(entry, 'toggle')} />}
-            <Icon className={entry.is_dir ? 'desktop-file-icon is-folder' : 'desktop-file-icon'} size={16} aria-hidden="true" />
+            {!grid && <Icon className={entry.is_dir ? 'desktop-file-icon is-folder' : 'desktop-file-icon'} size={16} aria-hidden="true" />}
             <div className="vault-file-label">
               <b title={entry.name}>{entry.name}</b>
               {location && <button type="button" className="vault-result-location" disabled={busy}
@@ -226,11 +261,13 @@ export function VaultFileList({ entries, selectedEntries, breadcrumbs, sort, sor
                 onDoubleClick={event => event.stopPropagation()}>{t("位置：{0}", location)}</button>}
             </div>
           </div>
-          <small className="desktop-file-size">{entry.is_dir ? '—' : formatFileSize(entry.size)}</small>
-          {validDate
-            ? <time className="desktop-file-date" dateTime={entry.created_at} title={dateTimes.format(added)}>{dates.format(added)}</time>
-            : <span className="desktop-file-date">—</span>}
-          {!batchMode && <Button variant="vault" className="row-action" aria-label={entry.is_dir ? t("打开 {0}", entry.name) : previewable ? t("预览 {0}", entry.name) : t("查看 {0} 的文件信息", entry.name)}
+          {!grid && <>
+            <small className="desktop-file-size">{entry.is_dir ? '—' : formatFileSize(entry.size)}</small>
+            {validDate
+              ? <time className="desktop-file-date" dateTime={entry.created_at} title={dateTimes.format(added)}>{dates.format(added)}</time>
+              : <span className="desktop-file-date">—</span>}
+          </>}
+          {!grid && !batchMode && <Button variant="vault" className="row-action" aria-label={entry.is_dir ? t("打开 {0}", entry.name) : previewable ? t("预览 {0}", entry.name) : t("查看 {0} 的文件信息", entry.name)}
             onClick={event => {
               event.stopPropagation()
               if (entry.is_dir) navigate(entry.id)

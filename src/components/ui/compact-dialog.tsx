@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import './compact-dialog.css'
 
 export function CompactDialog({ title, children, close, initialFocus, busy = false, alert = false,
-  description, className = '' }: {
+  description, className = '', dialogRef }: {
   title: string
   children: ReactNode
   close: () => void
@@ -13,8 +13,10 @@ export function CompactDialog({ title, children, close, initialFocus, busy = fal
   alert?: boolean
   description?: string
   className?: string
+  dialogRef?: RefObject<HTMLDialogElement | null>
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const internalRef = useRef<HTMLDialogElement>(null)
+  const dialog = dialogRef ?? internalRef
   const titleId = useId()
 
   useLayoutEffect(() => {
@@ -23,7 +25,7 @@ export function CompactDialog({ title, children, close, initialFocus, busy = fal
     element.showModal()
     initialFocus?.current?.focus({ preventScroll: true })
     return () => element.close()
-  }, [initialFocus])
+  }, [dialog, initialFocus])
 
   return <dialog ref={dialog} className={('compact-dialog ' + className).trim()}
     role={alert ? 'alertdialog' : undefined} aria-labelledby={titleId} aria-describedby={description}

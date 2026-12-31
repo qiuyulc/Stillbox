@@ -13,12 +13,14 @@ export function useVaultShortcuts({ bindings, searchInput, newFolder, lock, bloc
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (blocked || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-          !modifierMatches(event) || document.fullscreenElement ||
-          document.querySelector('dialog[open], .vault-video-expanded')) return
+          !modifierMatches(event) || document.fullscreenElement || document.querySelector('.vault-video-expanded')) return
 
       const key = { key: event.key.toLowerCase(), shift: event.shiftKey }
       const action = shortcutActions.find(action => equalShortcut(bindings[action], key))
       if (!action) return
+      // A grid preview replaces the side pane. Keep manual locking available there.
+      const modal = action === 'lock' ? 'dialog[open]:not(.grid-preview-dialog)' : 'dialog[open]'
+      if (document.querySelector(modal)) return
 
       // Handle only the focused vault window; never register global OS shortcuts.
       event.preventDefault()

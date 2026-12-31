@@ -87,7 +87,6 @@ pub(crate) enum Message {
     PdfBusy,
     PdfClosed,
     PdfFailed,
-    #[cfg(not(target_os = "macos"))]
     PreviewUnavailable,
 
     // preview_formats

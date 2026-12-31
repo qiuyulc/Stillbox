@@ -104,9 +104,14 @@ export function useVaultWorkspace(state: VaultState, onState: (value: VaultState
     return locations
   }, [hasSearch, visibleEntries, folders, rootLabel])
 
-  function closePreview() {
-    previewRequest.current++
-    setPreview(null)
+  function closePreview(exit?: Promise<unknown>) {
+    // Invalidate pending reads immediately, even while the previous frame fades out.
+    const request = ++previewRequest.current
+    function clear() {
+      if (request === previewRequest.current) setPreview(null)
+    }
+    if (exit) void exit.then(clear, clear)
+    else clear()
   }
 
   function clearSelection() {
