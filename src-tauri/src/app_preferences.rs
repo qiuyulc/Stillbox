@@ -76,6 +76,15 @@ impl Appearance {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Motion {
+    #[default]
+    System,
+    On,
+    Off,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Preferences {
     version: u32,
@@ -85,6 +94,8 @@ pub struct Preferences {
     language: Language,
     #[serde(default)]
     theme: Appearance,
+    #[serde(default)]
+    motion: Motion,
     #[serde(default, rename = "focusLock")]
     focus_lock: FocusLockDelay,
 }
@@ -96,6 +107,7 @@ impl Default for Preferences {
             shortcuts: None,
             language: Language::System,
             theme: Appearance::Dark,
+            motion: Motion::System,
             focus_lock: FocusLockDelay::default(),
         }
     }
@@ -185,6 +197,21 @@ fn save_theme_at(path: &Path, theme: Appearance) -> Result<Preferences, Message>
     prefs.theme = theme;
     commit(path, &prefs)?;
     Ok(prefs)
+}
+
+fn save_motion_at(path: &Path, motion: Motion) -> Result<Preferences, Message> {
+    let _lock = WRITE_LOCK
+        .lock()
+        .map_err(|_| Message::PreferencesUnavailable)?;
+    let mut prefs = read_at(path)?;
+    prefs.motion = motion;
+    commit(path, &prefs)?;
+    Ok(prefs)
+}
+
+#[tauri::command]
+pub fn save_app_motion(motion: Motion) -> Result<Preferences, Message> {
+    save_motion_at(&path(), motion)
 }
 
 pub fn apply_saved_preferences(app: &tauri::AppHandle) {
@@ -334,6 +361,30 @@ mod tests {
         assert_eq!(saved.language, Language::English);
         assert_eq!(save_theme_at(&path, Appearance::Dark).unwrap().focus_lock, FocusLockDelay::Off);
         assert_eq!(read_at(&path).unwrap().focus_lock, FocusLockDelay::Off);
+    }
+    #[test]
+    fn motion_defaults_to_system_and_preserves_other_preferences() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("preferences.json");
+        assert_eq!(read_at(&path).unwrap().motion, Motion::System);
+        let old = settings("k");
+        let legacy = serde_json::json!({
+            "version": VERSION, "shortcuts": old, "language": "en", "theme": "light", "focusLock": "off"
+        });
+        fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(read_at(&path).unwrap().motion, Motion::System);
+        for (motion, key) in [(Motion::Off, "off"), (Motion::On, "on"), (Motion::System, "system")] {
+            save_motion_at(&path, motion).unwrap();
+            let saved = read_at(&path).unwrap();
+            assert_eq!(saved.motion, motion);
+            let mut expected = legacy.clone();
+            expected["motion"] = serde_json::json!(key);
+            assert_eq!(serde_json::to_value(saved).unwrap(), expected);
+        }
+        save_motion_at(&path, Motion::Off).unwrap();
+        save_theme_at(&path, Appearance::Dark).unwrap();
+        assert_eq!(read_at(&path).unwrap().motion, Motion::Off);
+        assert!(serde_json::from_str::<Motion>(r#""invalid""#).is_err());
     }
     #[test]
     fn invalid_bindings_do_not_change_saved_preferences() {

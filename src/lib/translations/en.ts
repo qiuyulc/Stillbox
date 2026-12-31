@@ -316,6 +316,10 @@ PDF 打开密码不正确。|Incorrect PDF password.
 暗色|Dark
 亮色|Light
 无法保存主题，原设置未变。|Could not save the theme. Your previous setting is unchanged.
+动画效果|Animations
+始终开启|Always On
+始终关闭|Always Off
+无法保存动画设置，原设置未变。|Could not save the animation setting. Your previous setting is unchanged.
 失焦自动锁定|Lock When Away
 切换到其他窗口后计时，返回时取消。|Starts when you leave the window and cancels when you return.
 不自动锁定|Never

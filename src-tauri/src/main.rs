@@ -53,6 +53,7 @@ fn main() {
             app_preferences::save_app_preferences,
             app_preferences::save_app_language,
             app_preferences::save_app_theme,
+            app_preferences::save_app_motion,
             app_preferences::save_focus_lock,
             vault_state::get_state,
             repositories::choose_repository,

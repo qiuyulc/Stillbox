@@ -41,5 +41,6 @@ body { margin: 0; }
 }
 @keyframes loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .loading-spinner { animation: none; }
+  :root:not([data-motion]) .loading-spinner { animation: none; }
 }
+:root[data-motion=off] .loading-spinner { animation: none; }

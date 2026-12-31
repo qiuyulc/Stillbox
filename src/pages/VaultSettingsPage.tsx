@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button'
 import { VaultShortcutSettings } from '../components/vault/VaultShortcutSettings'
 import { AppAbout } from '../components/AppAbout'
 import { FocusLockSetting } from '../components/FocusLockSetting'
+import { MotionSetting } from '../components/MotionSetting'
 import { ThemePicker } from '../components/ThemePicker'
 import { LanguageSelector } from '../components/LanguageSelector'
 import type { useAppPreferences } from '../hooks/useAppPreferences'
@@ -31,6 +32,7 @@ export function VaultSettingsPage({ repository, privateView, preferences,
         <section className="settings-page-section" aria-label={t("应用设置")}>
           <h2>{t("应用设置")}</h2>
           <ThemePicker current={preferences.theme} update={preferences.updateTheme} loading={preferences.loading} />
+          <MotionSetting value={preferences.motion} update={preferences.updateMotion} loading={preferences.loading} />
           <LanguageSelector value={preferences.language} update={preferences.updateLanguage} loading={preferences.loading} />
           <FocusLockSetting value={preferences.focusLock} update={preferences.updateFocusLock} loading={preferences.loading} />
           <VaultShortcutSettings bindings={preferences.bindings} update={preferences.update}

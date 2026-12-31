@@ -326,9 +326,8 @@ button[data-slot=button][aria-busy=true]{position:relative;opacity:.85}
 .select-indicator{position:relative;display:inline-flex;flex:none;color:var(--blue)}
 .video-notice .video-state{display:flex;margin:12px auto;font-size:12px}
 .desktop-status .operation-success,.desktop-status:has(.operation-success) svg{color:var(--blue)}
-@media (prefers-reduced-motion:no-preference){
-  .operation-success[data-fading=true]{opacity:0;transition:opacity .2s}
-}
+[data-motion=on] .operation-success[data-fading=true]{opacity:0;transition:opacity .2s}
+[data-motion=off] .transition-colors { transition:none }
 .narrow .error[aria-hidden=true]{visibility:hidden}
 
 /* Keep the keyboard cue inside the button, including icon-only buttons in scroll panes. */

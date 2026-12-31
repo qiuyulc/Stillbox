@@ -5,8 +5,15 @@ import type { ShortcutBindings } from '../lib/vault-shortcuts'
 import type { LanguagePreference } from '../lib/locales'
 
 export type AppTheme = 'dark' | 'light' | 'system'
+export type MotionPreference = 'system' | 'on' | 'off'
 export type FocusLockDelay = 'off' | '10s' | '30s' | '1m' | '5m'
-type AppPreferences = { shortcuts: ShortcutBindings | null; language: LanguagePreference; theme: AppTheme; focusLock: FocusLockDelay }
+type AppPreferences = {
+  shortcuts: ShortcutBindings | null
+  language: LanguagePreference
+  theme: AppTheme
+  motion: MotionPreference
+  focusLock: FocusLockDelay
+}
 
 const save = (shortcuts: ShortcutBindings, onlyIfMissing: boolean) =>
   invoke<AppPreferences>('save_app_preferences', { shortcuts, onlyIfMissing })
@@ -21,6 +28,7 @@ export function useAppPreferences() {
   const [bindings, setBindings] = useState(() => readLegacyShortcuts() ?? defaultShortcuts)
   const [language, setLanguage] = useState<LanguagePreference>('system')
   const [theme, setTheme] = useState<AppTheme>(() => window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  const [motion, setMotion] = useState<MotionPreference>('system')
   const [focusLock, setFocusLock] = useState<FocusLockDelay>('30s')
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -39,6 +47,22 @@ export function useAppPreferences() {
       window.removeEventListener('focus', sync)
     }
   }, [theme])
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    if (motion !== 'system') {
+      root.dataset.motion = motion
+      return
+    }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => { root.dataset.motion = reduced.matches ? 'off' : 'on' }
+    sync()
+    reduced.addEventListener('change', sync)
+    window.addEventListener('focus', sync)
+    return () => {
+      reduced.removeEventListener('change', sync)
+      window.removeEventListener('focus', sync)
+    }
+  }, [motion])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const initialRequest = useRef<Promise<AppPreferences> | null>(null)
@@ -51,6 +75,7 @@ export function useAppPreferences() {
         if (!active) return
         setLanguage(stored.language)
         setTheme(stored.theme ?? 'dark')
+        setMotion(stored.motion ?? 'system')
         setFocusLock(stored.focusLock ?? '30s')
         if (stored.shortcuts) setBindings(stored.shortcuts)
       },
@@ -77,11 +102,18 @@ export function useAppPreferences() {
     setLoadError('')
   }
 
+  async function updateMotion(next: MotionPreference) {
+    const stored = await invoke<AppPreferences>('save_app_motion', { motion: next })
+    setMotion(stored.motion)
+    setLoadError('')
+  }
+
   async function updateFocusLock(delay: FocusLockDelay) {
     const stored = await invoke<AppPreferences>('save_focus_lock', { delay })
     setFocusLock(stored.focusLock)
     setLoadError('')
   }
 
-  return { bindings, language, theme, focusLock, loading, loadError, update, updateLanguage, updateTheme, updateFocusLock }
+  return { bindings, language, theme, motion, focusLock, loading, loadError,
+    update, updateLanguage, updateTheme, updateMotion, updateFocusLock }
 }
