@@ -52,8 +52,8 @@ export function guideSteps(zh: boolean) {
       intro: t('先用一张小于 16 MiB 的普通照片试试。', 'Try a non-sensitive photo under 16 MiB.'),
       actions: [
         [t('拖入一张照片', 'Drop in a photo'), t('拖到应用的文件列表，或点「锁入文件」。', 'Drop it on the file list or click Import Files.')],
-        [t('选「保留原件」', 'Choose Keep originals'), t('保险箱会加密副本，原照片仍未受保护。', 'The copy is encrypted. The original stays exposed.')],
-        [t('点「锁入并保留原件」', 'Import and keep originals'), t('等照片出现在文件列表中。', 'Wait for the photo to appear in the list.')],
+        [t('选「保留原件」', 'Choose Keep originals'), t('确认保险箱内名称（默认原名，可修改），再选择保留原件。原照片仍未受保护。', 'Confirm the name in the vault (editable, original name by default), then keep the original. The original remains unprotected.')],
+        [t('点「锁入并保留原件」', 'Import and keep originals'), t('等照片出现在文件列表中。传输进入保存阶段前可安全取消。', 'Wait for the photo to appear in the list. You can cancel during the safe transfer phase before saving.')],
       ],
       next: t('已锁入，继续', 'Imported, continue'),
       help: t('如果想移走原件呢？', 'Want to remove the original?'),
@@ -81,7 +81,7 @@ export function guideTopics(zh: boolean) {
       id: 'search', title: t('搜索与整理', 'Find & organize'), image: 'search',
       text: [
         t('在右上角输入文件名。「本目录」只搜当前层，「全目录」会搜索当前视图的各级目录。点结果下的「位置」打开所在目录，点「返回搜索结果」回到原处。', 'Search by name. This Folder checks the current level, while All Folders searches across this view. Select a result’s location to open its folder, then return to the search results.'),
-        t('单击查看详情，双击进入文件夹。右键重命名或移动，也可在同一目录「批量处理」。保险箱内删除无法撤销，不经过废纸篓。要导出，请选「恢复到明文位置」并指定位置。', 'Click for details, double-click a folder to open it. Right-click to rename or move, or use Batch actions in one folder. Deletion bypasses Trash and is permanent. To export, restore to a plaintext location.'),
+        t('列表中单击查看详情，双击进入文件夹。路径栏可切换照片网格，网格中双击文件预览。右键重命名或移动，也可在同一目录「批量处理」。保险箱内删除无法撤销，不经过废纸篓。要导出，请选「恢复到明文位置」并指定位置。', 'In list view, click for details and double-click a folder. Switch to the photo grid in the path bar and double-click a file to preview it. Right-click to rename or move, or use Batch actions in one folder. Deletion bypasses Trash and is permanent. To export, restore to a plaintext location.'),
       ],
     },
     {
@@ -104,7 +104,7 @@ export function guideTopics(zh: boolean) {
       text: [
         t('打开「设置 → 失焦自动锁定」，选择切换到其他窗口后多久自动上锁。', 'In Settings, enable auto-lock on focus loss and choose how long to wait after switching windows.'),
         t('要马上离开电脑，点左下角「立即锁定」。回来后，用当前仓库的密码解锁。', 'If you’re leaving your Mac, click Lock Now at the bottom left. Use the current vault password when you return.'),
-        t('锁定会关闭工作区和预览。已确认的锁入、恢复到明文位置或备份会继续执行。请等锁定页显示任务结果，再解锁或切换仓库。', 'Locking closes the workspace and previews. Confirmed imports, plaintext exports and backups keep running. Wait for the result on the lock screen before unlocking or switching vaults.'),
+        t('锁定会关闭工作区和预览。已确认的锁入、恢复到明文位置或备份会继续执行。请等锁定页显示任务结果，再解锁或切换仓库。可在应用内打开离线使用手册，也可在应用设置中调整动画效果。', 'Locking closes the workspace and previews. Confirmed imports, plaintext exports and backups keep running. Wait for the result on the lock screen before unlocking or switching vaults. Open the built-in offline User Guide for help, or adjust animations in app settings.'),
       ],
     },
   ]

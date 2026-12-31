@@ -117,7 +117,7 @@ export function GuideScene({ id, lang, cue, caption }: { id: string; lang: Local
       </div>
     </div>
     <figcaption>
-      <span>{frame ? zh ? '应用截图' : 'In the app' : id === 'install' ? zh ? '安装示意' : 'Installation' : zh ? '示意图 · 已隐藏恢复码' : 'Illustration · words hidden'}</span>
+      <span>{frame ? zh ? '应用截图 · 部分为旧版界面' : 'App screenshots · some from earlier versions' : id === 'install' ? zh ? '安装示意' : 'Installation' : zh ? '示意图 · 已隐藏恢复码' : 'Illustration · words hidden'}</span>
       <button onClick={() => setReplay(n => n + 1)}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg>
         {zh ? '重播' : 'Replay'}

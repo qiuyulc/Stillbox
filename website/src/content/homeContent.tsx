@@ -6,7 +6,7 @@ export const homeCopy = {
     chapters: [
       {
         title: '锁入文件',
-        copy: '把文件拖进保险箱。默认保留原件，也可以选择加密并校验后将原件移到废纸篓。',
+        copy: '把文件拖进保险箱。确认目标位置，默认保留原名，也可以改保险箱内名称。校验并保存后可选择将原件移到废纸篓。',
         section: 'import',
         src: './screenshots/guide-import-zh-CN.png',
         target: [67, 70, 13],
@@ -53,7 +53,7 @@ export const homeCopy = {
     chapters: [
       {
         title: 'Import',
-        copy: 'Drop files into your vault. Keep the originals or move them to Trash once the encrypted copies are verified.',
+        copy: 'Drop files into your vault. Keep or edit the names stored in the vault, then choose whether to keep originals or move them to Trash after verification.',
         section: 'import',
         src: './screenshots/guide-import-en.png',
         target: [64, 72, 19],

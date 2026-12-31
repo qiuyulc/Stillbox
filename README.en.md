@@ -4,15 +4,18 @@ A local file vault for Mac. Encrypt photos, videos, and other files, then previe
 
 [简体中文](README.md) · English
 
-**[Download Stillbox v0.1.6](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.6)** · [View all releases](https://github.com/qiuyulc/Stillbox/releases)
+**[Download Stillbox v0.1.7](https://github.com/qiuyulc/Stillbox/releases/tag/v0.1.7)** · [View all releases](https://github.com/qiuyulc/Stillbox/releases)
 
-For Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple. Download `Stillbox_0.1.6_aarch64.dmg` under **Assets** on the release page. See the [illustrated guide](https://qiuyulc.github.io/Stillbox/guide-en.html) for installation help.
+For Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple. Download `Stillbox_0.1.7_aarch64.dmg` under **Assets** on the release page. See the [illustrated guide](https://qiuyulc.github.io/Stillbox/guide-en.html) for installation help.
 
-## What's new in 0.1.6
+## What's new in 0.1.7
 
-- Large folders render only the rows near the viewport. Shift-click still selects a range across multiple screens.
-- Transfer updates and errors follow the selected language. Filenames and paths stay exactly as written.
-- Confirmed imports, plaintext exports and backups continue after locking. The lock screen shows the outcome.
+- Switch between list and photo grid views, with in-memory thumbnails and centered previews.
+- Edit names before importing files and folders, including individual names in a batch. Original names are the default.
+- Cancel imports and plaintext restores before the safe commit boundary; improved progress and loading feedback.
+- Built-in offline bilingual user guide, animation preferences, consistent dialogs and keyboard focus.
+
+[Full release notes](release-notes/v0.1.7.md). Vault and backup formats remain compatible.
 
 ![The Stillbox file list and an image thumbnail in the details pane](docs/screenshots/workspace-en.png)
 
@@ -29,15 +32,15 @@ For Apple silicon Macs (arm64) only. This pre-release is not notarized by Apple.
 Open the DMG, drag Stillbox on the left into Applications on the right, then launch it from Applications. If you’re upgrading, let transfers finish and quit the previous version first.
 
 1. **Create a vault.** Choose an empty folder, set a password, and save the **12-word recovery phrase** somewhere safe, separate from the vault.
-2. **Import a sample file.** Drag it into the file list or choose **Import Files**. Choose **Keep originals**, then try previewing and restoring it.
-3. **Manage and restore files.** Single-click for details, double-click to open a folder, or right-click to rename or move an item. To open a file in another app, choose **Restore Unencrypted Copy** and pick a destination.
+2. **Import a sample file.** Drag it into the file list or choose **Import Files**. Confirm its name in the vault (editable, original name by default). Choose **Keep originals**, then try previewing and restoring it.
+3. **Manage and restore files.** In list view, click for details and double-click to open a folder. In photo grid view, double-click a file to preview it. Right-click to rename or move an item. To open a file in another app, choose **Restore Unencrypted Copy** and pick a destination.
 
 ## Everyday use
 
 - **Preview.** Common image and plain-text formats, PDFs, and MP4/WebM are supported. In-memory image, text, and PDF previews are limited to 16 MiB. macOS uses the built-in PDFKit for paging, zoom, and password-protected PDFs, without downloads or plugins. Videos stream in chunks, start muted, and depend on system codec support. Archives and installers can be imported but are not previewed in the app.
 - **Keep files apart.** Create and switch between vaults. Within a vault, the **Private Folder** stays out of the regular file list and search and asks for the current vault password again. It is not a separate layer of encryption.
 - **Lock.** Lock manually or choose how long the window can be unfocused before it locks. A confirmed import, export, or backup continues after locking. The workspace and previews close immediately. The worker keeps its own key copy until the transfer ends, then clears it. You can then unlock or switch vaults.
-- **Originals.** Imports keep originals by default. You can send them to the system Trash after Stillbox verifies and saves the encrypted copy. This is not secure erasure. Unencrypted originals, trashed files, and restored copies aren't protected by the vault.
+- **Originals.** Edit the name stored in the vault before importing without renaming the source file. Imports keep originals by default. You can send them to the system Trash after Stillbox verifies and saves the encrypted copy. This is not secure erasure. Unencrypted originals, trashed files, and restored copies aren't protected by the vault.
 
 ## How encryption works and what it protects
 
@@ -53,7 +56,7 @@ Use **Settings → Back Up Vault** to save a complete encrypted backup on a sepa
 
 A recovery phrase can reset the password of a vault you still have. It cannot bring back missing or deleted vault files.
 
-The vault format is unchanged in 0.1.6. When creating or restoring a backup, the 64 MiB limit applies only to the manifest (`.stillbox-backup.json`). The total backup can be larger.
+The vault format is unchanged in 0.1.7. When creating or restoring a backup, the 64 MiB limit applies only to the manifest (`.stillbox-backup.json`). The total backup can be larger.
 
 <details>
 <summary>More screenshots</summary>
@@ -61,7 +64,7 @@ The vault format is unchanged in 0.1.6. When creating or restoring a backup, the
 ![The Stillbox unlock screen](docs/screenshots/login-en.png)
 ![Stillbox preferences in light mode](docs/screenshots/settings-en.png)
 
-Screenshots use sample files. The interface supports English, Simplified Chinese, light mode, dark mode, and system settings.
+Screenshots use sample files; some show an earlier interface. The interface supports English, Simplified Chinese, light mode, dark mode, and system settings. The built-in User Guide works offline.
 
 </details>
 
