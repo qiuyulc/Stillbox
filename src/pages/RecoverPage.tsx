@@ -2,6 +2,7 @@ import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import type { FormEvent } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
+import { UserGuideButton } from '../components/UserGuide'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -39,5 +40,6 @@ export function RecoverPage({ error, busy, onBack, onSubmit }: {
         <Button variant="vault" type="submit" className="primary" loadingLabel={busy && t("正在重置密码…")}>{t("重置密码")}</Button>
       </div>
     </form>
+    <div className="user-guide-onboarding"><UserGuideButton disabled={busy} /></div>
   </OnboardingFrame>
 }

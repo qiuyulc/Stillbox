@@ -2,6 +2,7 @@ import type { UiMessage } from '../lib/i18n/messages'
 import { useI18n } from '../lib/i18n'
 import type { FormEvent } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
+import { UserGuideButton } from '../components/UserGuide'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import type { PasswordInput } from '../lib/vault-api'
@@ -34,5 +35,6 @@ export function SetupPage({ repository, error, busy, onChoose, onSubmit }: {
       <FormError busy={busy} message={error} />
       <Button variant="vault" type="submit" className="primary full" loadingLabel={busy && t("正在创建…")}>{t("创建保险箱")}</Button>
     </form>
+    <div className="user-guide-onboarding"><UserGuideButton disabled={busy} /></div>
   </OnboardingFrame>
 }

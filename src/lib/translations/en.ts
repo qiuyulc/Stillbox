@@ -1,5 +1,36 @@
 // The Chinese source text is the fallback. Runtime fields use numbered placeholders.
 const entries = `
+使用手册|User Guide
+离线使用指南 · 无需连接网络|Offline guide · No internet required
+手册目录|Guide contents
+快速入门|Getting Started
+选择专用于保险箱的空文件夹，设置至少 10 个字符的登录密码。已有仓库可通过「切换仓库」打开，不必重新创建。|Choose a dedicated empty folder and set a vault password of at least 10 characters. Use Switch Vault to open an existing vault instead of creating a new one.
+按顺序妥善保存创建时显示的 12 个恢复助记词。它们可以重设密码，但不能找回已删除或丢失的仓库。|Keep the 12 recovery words shown at setup in their original order. They can reset your password, but cannot recover a deleted or lost vault.
+建议先用非敏感的小文件体验锁入、预览、锁定和再次解锁，熟悉流程后再存放重要文件。|Try importing, previewing, locking and unlocking with a small non-sensitive file before storing important files.
+锁入文件与原件|Import and originals
+点击「锁入文件」或「锁入文件夹」，也可以将文件拖入列表。导入前确认目标目录。|Click Import Files or Import Folder, or drag files onto the list. Confirm the destination before importing.
+默认保留原件，只创建加密副本。若选择锁入成功后移到废纸篓，应用会先验证并保存加密副本，再尝试移动原件，请检查完成提示。|Keep originals is the default and creates encrypted copies only. If you choose to move originals to the Trash after import, Stillbox verifies and saves the encrypted copies first. Check the completion notice.
+原件、废纸篓中的文件以及已导出的明文不受保险箱保护。大文件需要额外存储空间和等待时间。|Originals, files in the Trash and plaintext exports are not protected by the vault. Large files require additional disk space and time.
+浏览与整理|Browse and organize
+在列表中单击选中文件，双击打开文件夹；点击「预览」查看支持的内容。路径栏可切换列表和照片网格，网格中双击文件打开预览。|Click to select a file and double-click a folder to open it. Use Preview to view supported content. Switch between list and photo grid in the path bar; double-click a supported file in the grid to preview it.
+文件可以通过右键菜单重命名、移动或查看信息。同一目录也可使用「批量处理」选择多个项目。|Use the context menu to rename, move or inspect files. Use Batch actions to select multiple items in the same folder.
+「本目录」搜索当前层，「全目录」按名称搜索当前视图的各级目录；从结果的所在位置可以进入对应文件夹。|This Folder searches the current level; All Folders searches by name across the current view. Open a result’s location to go to its folder.
+预览、导出与删除|Preview, export and delete
+图片、纯文本和 PDF 的内存预览上限为 16 MiB。密码保护的 PDF 需要它自己的密码；视频播放取决于系统解码能力。|In-memory previews of images, plain text and PDFs are limited to 16 MiB. Password-protected PDFs require their own password; video playback depends on system codecs.
+需要在其他应用中使用文件时，选择「恢复到明文位置」并指定目标位置。导出的副本不再受到保险箱的加密保护。|To use a file in another app, choose Restore Unencrypted Copy and specify a destination. The exported copy is no longer protected by vault encryption.
+保险箱内删除文件或文件夹是永久操作，不经过废纸篓，无法在应用内撤销。删除前确认已有需要的副本或备份。|Deleting a file or folder in Stillbox is permanent, bypasses the Trash and cannot be undone in the app. Confirm you have any copies or backups you need first.
+私密目录使用方法|Using the Private Folder
+将项目移入私密目录后，它不会出现在普通列表和普通搜索结果里。|Items moved to the Private Folder no longer appear in the regular list or regular search results.
+在「设置 → 进入私密目录」重新输入当前仓库的登录密码。私密目录是额外的访问确认，不是独立密码或第二层加密。|Select Settings → Enter Private Folder and enter the current vault password again. The Private Folder adds an access check, not a separate password or a second layer of encryption.
+退出私密目录可回到普通视图。切换视图不会将文件导出到明文位置。|Leave the Private Folder to return to the regular view. Switching views does not export plaintext files.
+备份与密码恢复|Backup and password recovery
+在「设置 → 备份保险箱」选择安全的备份位置，建议使用独立存储介质。备份包括整个加密仓库和私密目录。|Choose a safe destination in Settings → Back Up Vault, preferably on separate storage. Backups include the entire encrypted vault and Private Folder.
+从「切换仓库 → 从备份恢复」选择备份和新的存放位置，再用备份时的密码解锁。恢复不会覆盖已有仓库。|Use Switch Vault → Restore from Backup to choose the backup and a new destination, then unlock with the password from the time of backup. Restoring does not overwrite existing vaults.
+忘记密码，可在登录页用「忘记密码」和最近保存的 12 个助记词重设。修改当前仓库密码或重置助记词不会更新旧备份；请保留对应的凭据。|If you forget your password, use Forgot Password on the login screen and your most recently saved 12 recovery words. Changing the current vault’s password or recovery phrase does not update old backups; keep the matching credentials.
+锁定与应用设置|Lock and app settings
+离开电脑前点击「立即锁定」，也可在应用设置中启用「失焦自动锁定」，选择切换到其他窗口后的等待时间。|Click Lock Now before leaving your Mac, or enable Lock When Away in app settings and choose how long to wait after switching windows.
+锁定会关闭工作区和预览；已经确认的传输可以继续，等待锁定页显示任务结果后再解锁或切换仓库。|Locking closes the workspace and previews. Confirmed transfers can continue. Wait for the result on the lock screen before unlocking or switching vaults.
+应用设置还提供主题、语言、动画效果和快捷键，可按自己的习惯调整。|App settings also let you adjust the theme, language, motion and keyboard shortcuts.
 完成|Done
 取消传输|Cancel transfer
 正在取消…|Cancelling…

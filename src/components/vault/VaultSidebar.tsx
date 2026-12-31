@@ -2,6 +2,7 @@ import { useI18n } from '../../lib/i18n'
 import { ArrowLeft, ArrowRightLeft, FolderLock, LockKeyhole, Settings } from 'lucide-react'
 import { describeShortcut } from '../../lib/vault-shortcuts'
 import type { Shortcut } from '../../lib/vault-shortcuts'
+import { UserGuideButton } from '../UserGuide'
 import { BrandHeader } from '../BrandHeader'
 import { RepositoryPath } from '../RepositoryPath'
 import { Button } from '../ui/button'
@@ -31,6 +32,7 @@ export function VaultSidebar({ repository, privateView, openSettings, exitPrivat
       <Button variant="vault" className="icon-label" onClick={choose}><ArrowRightLeft size={14} aria-hidden="true" />{t("切换仓库")}</Button>
       {privateView && <Button variant="vault" className="icon-label" onClick={exitPrivate}><ArrowLeft size={14} aria-hidden="true" />{t("退出私密目录")}</Button>}
       <Button variant="vault" className="icon-label" aria-current={showingSettings ? 'page' : undefined} onClick={openSettings}><Settings size={14} aria-hidden="true" />{t("设置")}</Button>
+      <UserGuideButton className="icon-label" icon />
       <Button variant="vault" className="icon-label" onClick={lock} aria-keyshortcuts={shortcut.aria}
         title={t("立即锁定（{0}）", shortcut.label)}><LockKeyhole size={14} aria-hidden="true" />{t("立即锁定")}</Button>
     </div>

@@ -2,6 +2,7 @@ import type { BackendMessage, MessageCode, UiMessage } from '../lib/i18n/message
 import { useI18n } from '../lib/i18n'
 import type { FormEvent, ReactNode } from 'react'
 import { FormError, OnboardingFrame } from '../components/OnboardingFrame'
+import { UserGuideButton } from '../components/UserGuide'
 import { Button } from '../components/ui/button'
 import { LoadingStatus } from '../components/ui/loading'
 import { Input } from '../components/ui/input'
@@ -46,5 +47,6 @@ export function LoginPage({ error, status, busy, onUnlock, onRecover, onChoose, 
       <Button variant="vault" disabled={busy} onClick={onRecover}>{t("忘记密码")}</Button>
       <Button variant="vault" className="subtle" disabled={busy} onClick={onChoose}>{t("切换仓库")}</Button>
     </div>
+    <div className="user-guide-onboarding"><UserGuideButton disabled={busy} /></div>
   </OnboardingFrame>
 }
