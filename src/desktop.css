@@ -276,7 +276,25 @@
 .transfer-progress-heading small,.transfer-progress .transfer-note{font-size:11px;color:var(--muted)}
 .transfer-progress .transfer-filename{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .transfer-progress .transfer-note,.transfer-progress .transfer-filename{margin:0}
-.transfer-progress progress{display:block;width:100%;height:7px;accent-color:var(--accent)}
+.transfer-progress progress {
+  -webkit-appearance:none; appearance:none; display:block; width:100%; height:5px;
+  margin-block:2px; border:0; border-radius:5px; overflow:hidden; background:var(--line);
+}
+.transfer-progress progress::-webkit-progress-bar { background:transparent }
+.transfer-progress progress[value]::-webkit-progress-value { background:var(--accent); border-radius:5px }
+.transfer-progress progress[value]::-moz-progress-bar { background:var(--accent); border-radius:5px }
+.transfer-progress progress:indeterminate::-webkit-progress-value { background:transparent }
+.transfer-progress progress:indeterminate::-moz-progress-bar { background:transparent }
+.transfer-progress progress:indeterminate {
+  background-image:linear-gradient(90deg,transparent,var(--accent),transparent);
+  background-size:50% 100%; background-repeat:no-repeat; background-position:center;
+}
+[data-motion=on] .transfer-progress progress[value]::-webkit-progress-value { transition:width 120ms linear }
+[data-motion=on] .transfer-progress progress:indeterminate { animation:transfer-sweep 1.2s ease-in-out infinite alternate }
+@keyframes transfer-sweep {
+  from { background-position:-20% center }
+  to { background-position:120% center }
+}
 .backup-result{margin:4px 5px 9px;color:var(--soft);font-size:11px;overflow-wrap:anywhere}
 .backup-result span{user-select:text;-webkit-user-select:text}
 
@@ -312,10 +330,14 @@
 button[data-slot=button][aria-busy=true]{position:relative;opacity:.85}
 .loading-original{animation:loading-hide 0s 200ms forwards}
 @keyframes loading-hide{to{opacity:0}}
-.loading-overlay{position:absolute;inset:0;container-type:inline-size;white-space:nowrap;pointer-events:none}
+.loading-overlay{position:absolute;inset:0;white-space:nowrap;pointer-events:none}
 .loading-overlay .loading-spinner{font-size:14px}
-@container (max-width: 10em){
-  .loading-overlay .loading-caption{display:none}
+/* Only the first line is visible. A caption that cannot fit leaves the spinner centered. */
+button[data-slot=button] > .loading-overlay {
+  padding-inline:inherit; flex-wrap:wrap; align-content:flex-start; overflow:hidden;
+}
+.loading-overlay .loading-icon,.loading-overlay .loading-caption {
+  display:inline-flex; align-items:center; flex:none; height:100%;
 }
 .loading-status .loading-spinner{font-size:14px}
 .preview-message .loading-status,.vault-pdf-status.loading-status{flex-direction:column;gap:10px}

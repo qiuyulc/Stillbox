@@ -19,7 +19,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
     {loadingLabel ? <>
       <span className="loading-original" aria-hidden="true">{children}</span>
       <span className="loading-overlay loading-delay" aria-hidden="true">
-        <Spinner /><span className="loading-caption">{loadingLabel}</span>
+        <span className="loading-icon"><Spinner /></span>
+        <span className="loading-caption">{loadingLabel}</span>
       </span>
     </> : children}
   </button>
