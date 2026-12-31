@@ -14,6 +14,8 @@
   font-size: 12px;
   line-height: 1.55;
 }
+/* Native dialogs receive focus while a transfer has no available controls. */
+.compact-dialog:focus { outline: none }
 .compact-dialog::backdrop { background: var(--overlay) }
 .compact-dialog.repository-dialog { width: min(500px, calc(100vw - 32px)) }
 .compact-dialog > h2 {
